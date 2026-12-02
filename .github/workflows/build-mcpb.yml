@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: 2026 Magic Lane International B.V. <info@magiclane.com>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the Claude Desktop extension (.mcpb) of the MCP DevKit Server. On a push or a pull
+# request to main it is a check, and the .mcpb is kept as an artifact; when a GitHub release is
+# published, or its tag (v<version>) is pushed, the .mcpb is attached to that release. The
+# bundle is plain JavaScript with its production dependencies, so one .mcpb serves every system.
+name: Build MCPB
+
+on:
+  push:
+    branches: [main]
+    # A release published on GitHub with a new tag creates that tag, which comes as a push of the
+    # tag: the .mcpb is then attached even when GitHub starts no run for the release itself.
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mcpb-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' && !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Pinned, so a release never depends on whatever `latest` is that day.
+  MCPB: '@anthropic-ai/mcpb@2.1.2'
+
+jobs:
+  build:
+    name: Build the .mcpb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      file: ${{ steps.name.outputs.file }}
+      tag: ${{ steps.name.outputs.tag }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Name the bundle after the version
+        id: name
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          # The tag of a release: from the release event, or from the push of a tag.
+          tag=""
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            tag="$TAG_NAME"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          if [[ -n "$tag" && "$tag" != "v$version" ]]; then
+            echo "::error::The release tag $tag does not match the version in package.json: expected v$version."
+            exit 1
+          fi
+          echo "file=magiclane-mcp-devkit-$version.mcpb" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        run: npm ci
+
+      - name: Check (types, lint, format, spelling, manifest, tests with 100% coverage)
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Install the production dependencies only
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Start both bundles
+        run: node scripts/smoke.mjs
+
+      - name: Validate the manifest
+        run: npx -y "$MCPB" validate manifest.json
+
+      - name: Pack the .mcpb (.mcpbignore lists the only files it may carry)
+        env:
+          FILE: ${{ steps.name.outputs.file }}
+        run: npx -y "$MCPB" pack . "$FILE"
+
+      - name: Keep the .mcpb
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: ${{ steps.name.outputs.file }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Attach the .mcpb to the release
+    if: needs.build.outputs.tag != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the .mcpb
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+
+      # Started by the push of a tag, the run may come before the release that tag belongs to is
+      # saved: it waits for it. --clobber replaces the file when both triggers attach it.
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ needs.build.outputs.tag }}
+          FILE: ${{ needs.build.outputs.file }}
+        run: |
+          for _ in $(seq 1 30); do
+            if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+              gh release upload "$TAG_NAME" "$FILE" --clobber
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::No release for the tag $TAG_NAME appeared within 5 minutes. Publish one, then re-run this job."
+          exit 1

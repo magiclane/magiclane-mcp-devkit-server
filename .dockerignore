@@ -1,0 +1,11 @@
+# The build context is only the files the Dockerfile copies. Everything else in the folder
+# stays out: the host's node_modules and dist/, .env files, git data and local notes.
+# A file the Dockerfile starts to copy must be added here too.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!rollup.config.js
+!src/
+!LICENSE
+!LICENSES/

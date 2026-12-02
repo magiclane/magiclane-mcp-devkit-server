@@ -1,0 +1,63 @@
+# Node.js dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+yarn.lock
+
+# TypeScript output
+dist/
+*.tsbuildinfo
+
+# Release outputs (npm run release writes them to the repo root)
+*.mcpb
+*.tgz
+
+# Environment variables
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+.env.backup
+.env*.local
+
+# IDE files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.sublime-*
+*.swp
+*.swo
+
+# OS specific files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test output and coverage
+test-output/
+coverage/
+eslint-report.json
+
+# Temporary directories
+temp/
+tmp/
+
+# Logs
+logs/
+*.log
+
+# Debug files
+debug-*.js
+debug.log
+
+# Local development scripts
+*local*.sh
+*claude*.sh
+
+# Unwanted test files (replaced with organized tests)
+test-*.js
+!tests/test-*.js

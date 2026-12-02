@@ -1,0 +1,61 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "MagicLane: Start Dev Server",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "outputCapture": "std",
+      "preLaunchTask": "MagicLane: Install Dependencies"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "MagicLane: Start Production Server",
+      "program": "${workspaceFolder}/dist/devkit-server.esm.js",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "runtimeArgs": ["--enable-source-maps", "--env-file-if-exists=.env"],
+      "preLaunchTask": "MagicLane: Build",
+      "outputCapture": "std"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "MagicLane: Run Tests",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "test"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "outputCapture": "std",
+      "preLaunchTask": "MagicLane: Install Dependencies"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "MagicLane: Run Tests (Watch)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "test:watch"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "outputCapture": "std",
+      "preLaunchTask": "MagicLane: Install Dependencies"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "MagicLane: Debug Current Test File",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vitest", "run", "${relativeFile}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "outputCapture": "std",
+      "preLaunchTask": "MagicLane: Install Dependencies"
+    }
+  ]
+}

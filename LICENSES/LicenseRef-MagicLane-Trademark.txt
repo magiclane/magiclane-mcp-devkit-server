@@ -1,0 +1,9 @@
+Magic Lane trademarks
+
+The Magic Lane name, logo and icon are trademarks of Magic Lane International B.V.
+They are not licensed under the Apache License, Version 2.0, which covers the rest of
+this project and grants no permission to use trademarks (its section 6).
+
+The files marked with this license may be copied and distributed, unchanged, together
+with this project. Any other use of the Magic Lane name, logo or icon needs the written
+permission of Magic Lane International B.V.

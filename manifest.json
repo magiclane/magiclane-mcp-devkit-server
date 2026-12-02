@@ -1,0 +1,166 @@
+{
+  "manifest_version": "0.3",
+  "name": "magiclane-mcp-devkit",
+  "display_name": "Magic Lane MCP DevKit",
+  "version": "1.0.0",
+  "description": "Developer-kit MCP server for Magic Lane: read, create and save the Magic Lane Studio styles of your own account, validate style JSON offline, manage developer portal projects and their API keys, and browse and download offline maps.",
+  "long_description": "The Magic Lane MCP DevKit Server connects AI agents to the Magic Lane developer portal through a personal secret key. The first module covers Magic Lane Studio styles: list the account's styles and the shared templates, read a style's full JSON, download the JSON or the .style file the SDK loads, create a style from a template or from JSON, save new content with optimistic concurrency, edit name/description/tags/purposes, and validate a style document offline against the published engine style schema. The second module covers developer portal projects and their API keys: list, read, create and update projects, and list, read, create and rename API keys, which stay masked unless you ask to see them. The third module covers the Offline Maps API: list the map versions an SDK capability can read, browse a version's catalog of basemap, country and state maps, and download a map file, resumable and checksum-verified; it needs an application's API token and its secret. The toolsets setting limits the server to the modules you use.",
+  "icon": "./docs/images/magiclane-icon.png",
+  "author": {
+    "name": "Magic Lane International B.V.",
+    "url": "https://www.magiclane.com"
+  },
+  "homepage": "https://developer.magiclane.com/docs",
+  "documentation": "https://github.com/magiclane/magiclane-mcp-devkit-server/blob/HEAD/docs/claude-desktop-setup.md",
+  "support": "https://github.com/magiclane/magiclane-mcp-devkit-server/issues",
+  "keywords": ["magiclane", "mcp", "maps", "map-studio", "map-style", "devkit", "developer-portal"],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/devkit-server.esm.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/devkit-server.esm.js"],
+      "env": {
+        "MAGICLANE_SECRET_KEY": "${user_config.secret_key}",
+        "MAGICLANE_TOOLSETS": "${user_config.toolsets}",
+        "MAGICLANE_OFFLINE_MAPS_API_KEY": "${user_config.api_key}",
+        "MAGICLANE_OFFLINE_MAPS_SECRET": "${user_config.api_secret}",
+        "MAGICLANE_FILES_DIR": "${user_config.files_dir}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "list_styles",
+      "description": "List the account's Magic Lane Studio styles, newest first, with optional resolution filter."
+    },
+    {
+      "name": "list_templates",
+      "description": "List the shared style templates (group, variation, id) a new style can be created from."
+    },
+    {
+      "name": "get_style",
+      "description": "Read one style or template, including its full style JSON and current version."
+    },
+    {
+      "name": "download_style",
+      "description": "Download a style as a JSON file or as the .style file the SDK loads."
+    },
+    {
+      "name": "create_style",
+      "description": "Create a new style from a template or from full style JSON."
+    },
+    {
+      "name": "update_style",
+      "description": "Save new content for a style (replaces the style JSON; requires the version last read)."
+    },
+    {
+      "name": "edit_style_details",
+      "description": "Change a style's name, description, tags or purposes (requires the version last read)."
+    },
+    {
+      "name": "validate_style",
+      "description": "Validate a style JSON document offline against the Magic Lane engine style schema."
+    },
+    {
+      "name": "get_style_reference",
+      "description": "Read the Magic Lane style reference (style essentials, file format, data sources, layer types) as Markdown."
+    },
+    {
+      "name": "list_projects",
+      "description": "List the developer portal projects of the account with their origins and settings."
+    },
+    {
+      "name": "get_project",
+      "description": "Read one project: name, description, origins and settings."
+    },
+    {
+      "name": "create_project",
+      "description": "Create a developer portal project (no API key is created with it)."
+    },
+    {
+      "name": "update_project",
+      "description": "Change a project's name, description, origins, allowEmptyOrigin or offline maps key."
+    },
+    {
+      "name": "list_api_keys",
+      "description": "List the API keys of a project, masked, with their expiry."
+    },
+    {
+      "name": "get_api_key",
+      "description": "Read one API key, masked unless asked; can write the full key to a file."
+    },
+    {
+      "name": "create_api_key",
+      "description": "Create an API key in a project, with an optional expiry; can write the key to a file."
+    },
+    {
+      "name": "rename_api_key",
+      "description": "Rename an API key of a project."
+    },
+    {
+      "name": "list_offline_map_versions",
+      "description": "List the offline map versions an SDK of a given map capability can read, newest first."
+    },
+    {
+      "name": "list_offline_maps",
+      "description": "List and filter the offline maps catalog of one map version: basemap and country/state maps with sizes."
+    },
+    {
+      "name": "download_offline_map",
+      "description": "Download one offline map file to disk, resumable and checked against the catalog's checksum."
+    }
+  ],
+  "user_config": {
+    "secret_key": {
+      "type": "string",
+      "title": "Magic Lane secret key",
+      "description": "A secret key created in the developer portal (starts with mlsk_). Give it Studio access for the style tools, and Projects and API keys access for the project tools (Read, or Read & write to create and change). Needed for the style and project tools; leave empty to use the offline maps tools alone.",
+      "sensitive": true,
+      "default": "",
+      "required": false
+    },
+    "toolsets": {
+      "type": "string",
+      "title": "Toolsets",
+      "description": "Which tools to offer: styles, projects, offline_maps, or all (comma-separated). Default: all.",
+      "default": "all",
+      "required": false
+    },
+    "api_key": {
+      "type": "string",
+      "title": "Offline maps API token",
+      "description": "Optional. An application's API token, for the offline maps tools; Magic Lane support gives you the token and its secret. Set it together with its secret; without them those tools are left out.",
+      "sensitive": true,
+      "default": "",
+      "required": false
+    },
+    "api_secret": {
+      "type": "string",
+      "title": "Offline maps API secret",
+      "description": "Optional. The secret of that application.",
+      "sensitive": true,
+      "default": "",
+      "required": false
+    },
+    "files_dir": {
+      "type": "directory",
+      "title": "Folder for files",
+      "description": "The one folder the file tools may read and write in: style files, downloads, key files and offline maps. Your Documents folder unless you choose another. Clear it to allow any path on this computer.",
+      "default": "${DOCUMENTS}",
+      "required": false
+    }
+  },
+  "privacy_policies": ["https://www.magiclane.com/web/terms-and-conditions#privacy"],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/magiclane/magiclane-mcp-devkit-server.git"
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "node": ">=22.12.0"
+    }
+  }
+}

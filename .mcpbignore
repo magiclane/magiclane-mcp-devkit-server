@@ -1,0 +1,21 @@
+# The MCPB bundle is built from an allow-list: everything is left out except what the
+# extension needs at run time. To ship another file, add it below.
+# mcpb skips an ignored folder without looking inside, and it checks folder names
+# without a trailing slash, so a folder is let back in as !/dist (not !/dist/), and a
+# file inside an ignored folder needs its folder let back in first.
+/*
+!/dist
+!/node_modules
+!/package.json
+!/manifest.json
+!/README.md
+!/LICENSE
+!/LICENSES
+# From docs/, only the manifest's icon.
+!/docs
+/docs/*
+!/docs/images
+/docs/images/*
+!/docs/images/magiclane-icon.png
+# Dependencies' own funding and CI files (node_modules/*/.github/), at any depth.
+**/.github/

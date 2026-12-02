@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+# Local working files of the coding assistant, ignored by git through their own .gitignore.
+.claude
+# Local security scan reports, not part of the project.
+CLAUDE-SECURITY-*/
+*.lock
+package-lock.json
+eslint-report.json
+*.png
+*.gif
+*.jpg
+*.jpeg
+src/resources/engine-style.schema.json
