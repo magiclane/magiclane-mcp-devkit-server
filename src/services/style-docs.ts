@@ -106,7 +106,9 @@ function failure(doc: StyleDocPage, reason: string, status: number, code?: 'netw
 /**
  * Returns the Markdown of one reference page, headed by where it came from. Downloads it on
  * the first read and again once the cached copy is older than CACHE_TTL_MS; when a download
- * fails, an older copy is served if there is one. Sends no secret key.
+ * fails, an older copy is served if there is one, and goes on being served for
+ * RETRY_AFTER_FAILURE_MS before the next try, so that a site that hangs costs one timeout in that
+ * time, not one for every read. Sends no secret key.
  */
 export async function readStyleDoc(slug: string, deps: StyleDocDeps = {}): Promise<string | ErrorResponse> {
   const doc = STYLE_DOC_PAGES.find((p) => p.slug === slug);
@@ -122,12 +124,47 @@ export async function readStyleDoc(slug: string, deps: StyleDocDeps = {}): Promi
   if (typeof fetched !== 'string') {
     if (cached) {
       logger.warn(`Serving an older copy of ${doc.slug}: ${fetched.error}`);
+      cache.set(key, { text: cached.text, expires: now + STYLE_DOCS.RETRY_AFTER_FAILURE_MS });
       return cached.text;
     }
     return fetched;
   }
   cache.set(key, { text: fetched, expires: now + STYLE_DOCS.CACHE_TTL_MS });
   return fetched;
+}
+
+/**
+ * The body of an answer as text, read up to STYLE_DOCS.MAX_PAGE_BYTES, or 'too large' when it is
+ * longer. Read as UTF-8, as `Response.text()` reads it. A read that fails throws, as `text()` does.
+ */
+async function cappedText(res: Response): Promise<string | 'too large'> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > STYLE_DOCS.MAX_PAGE_BYTES) {
+      // Nothing more of it is wanted: the rest of the answer is not read.
+      void reader.cancel().catch(() => {});
+      return 'too large';
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * The origin an answer came from when a redirect took it away from `site`, or undefined. The
+ * page is the website's own text, read by the model: a page from another site is not taken.
+ */
+function otherOrigin(res: Response, site: string): string | undefined {
+  // A response a test builds has no address; a real fetch always says where the answer came from.
+  if (!res.url) return undefined;
+  const origin = new URL(res.url).origin;
+  return origin === new URL(site).origin ? undefined : origin;
 }
 
 /** Downloads one page and returns its Markdown, cleaned and headed by its origin. */
@@ -148,9 +185,18 @@ async function download(doc: StyleDocPage, site: string, fetchImpl: typeof fetch
     return failure(doc, 'the site could not be reached', 502, 'network');
   }
   if (!res.ok) return failure(doc, `the site answered ${res.status}`, res.status);
+  const elsewhere = otherOrigin(res, site);
+  if (elsewhere !== undefined) {
+    void res.body?.cancel().catch(() => {});
+    return failure(doc, `the site sent it on to another site, ${elsewhere}`, 502);
+  }
   let body: string;
   try {
-    body = await res.text();
+    const text = await cappedText(res);
+    if (text === 'too large') {
+      return failure(doc, `the answer is larger than ${STYLE_DOCS.MAX_PAGE_BYTES / (1024 * 1024)} MiB`, 502);
+    }
+    body = text;
   } catch {
     // A body that broke off is a failed download too, so an older copy can still be served.
     return failure(doc, 'the answer broke off', 502, 'network');

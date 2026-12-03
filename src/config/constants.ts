@@ -285,11 +285,21 @@ export const STYLE_DOCS = {
   SITE_URL: 'https://developer.magiclane.com',
   REFERENCE_PATH: '/docs/guides/map-studio/reference',
   CACHE_TTL_MS: 60 * 60 * 1000,
+  /**
+   * How long an older copy is served after a download that failed, before the next try: while
+   * the site hangs, each try costs a whole timeout before the older copy is returned.
+   */
+  RETRY_AFTER_FAILURE_MS: 5 * 60 * 1000,
   /** The built-in short page, and get_style_reference's default. */
   ESSENTIALS: 'style-essentials',
   ESSENTIALS_RESOURCE_URI: 'magiclane://docs/style-essentials',
   /** The website page slugs, in the order the docs list them. */
   PAGES: ['style-file-format', 'map-data-sources', 'layer-types-reference'],
+  /**
+   * The most bytes a reference page download may have. The longest page is about 170 KB, so this
+   * is far above any of them; it only keeps a site that sends without end from filling memory.
+   */
+  MAX_PAGE_BYTES: 2 * 1024 * 1024,
   /** get_style_reference returns a longer page as its introduction and outline unless a section is asked for. */
   MAX_WHOLE_PAGE_CHARS: 60_000,
   RESOURCE_URI_PREFIX: 'magiclane://docs/',

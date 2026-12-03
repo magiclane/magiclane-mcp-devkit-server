@@ -123,6 +123,25 @@ describe('reference pages', () => {
     expect(await readStyleDoc('style-file-format', deps)).toBe(first);
   });
 
+  it('after a failed download, serves the older copy for five minutes before it tries again', async () => {
+    let now = 0;
+    const newer = page().text.replace('# ', '# Newer ');
+    const { fetchImpl, calls } = scriptedFetch([page(), { status: 503, text: 'down' }, { status: 200, text: newer }]);
+    const deps = { fetchImpl, siteUrl: SITE, now: () => now };
+    const first = await readStyleDoc('style-file-format', deps);
+    now += 2 * HOUR;
+    expect(await readStyleDoc('style-file-format', deps)).toBe(first);
+    expect(calls).toHaveLength(2);
+    // A site that hangs would cost each of these reads a whole timeout: they are not sent.
+    now += 4 * 60 * 1000;
+    expect(await readStyleDoc('style-file-format', deps)).toBe(first);
+    expect(calls).toHaveLength(2);
+    // Then the site is tried again, and the page it has now is served.
+    now += 2 * 60 * 1000;
+    expect(await readStyleDoc('style-file-format', deps)).toContain('# Newer ');
+    expect(calls).toHaveLength(3);
+  });
+
   it('serves the older copy when the body of a new download breaks off', async () => {
     let now = 0;
     const { fetchImpl: first } = scriptedFetch([page()]);
@@ -132,7 +151,12 @@ describe('reference pages', () => {
       ({
         ok: true,
         status: 200,
-        text: () => Promise.reject(new TypeError('terminated')),
+        url: '',
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.error(new TypeError('terminated'));
+          },
+        }),
       }) as unknown as Response) as typeof fetch;
     now += 2 * HOUR;
     expect(await readStyleDoc('style-file-format', { fetchImpl: broken, siteUrl: SITE, now: () => now })).toBe(cached);
@@ -141,6 +165,73 @@ describe('reference pages', () => {
     const res = await readStyleDoc('style-file-format', { fetchImpl: broken, siteUrl: SITE, now: () => now });
     expect(res).toMatchObject({ status_code: 502, code: 'network' });
     expect(isErrorResponse(res) && res.error).toContain('the answer broke off');
+  });
+
+  it('refuses a page a redirect brought from another site, and takes one from the same site', async () => {
+    /** An answer that says it came from `url`, as fetch says after following a redirect. */
+    const from = (url: string): typeof fetch =>
+      (async () => {
+        const text = new TextEncoder().encode(sampleDocMarkdown('Style file format'));
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(text);
+            controller.close();
+          },
+          // The rest of a page from another site is not read; a cancel that fails changes nothing.
+          cancel() {
+            throw new Error('cannot cancel');
+          },
+        });
+        const res = new Response(body, { status: 200 });
+        Object.defineProperty(res, 'url', { value: url });
+        return res;
+      }) as typeof fetch;
+    const other = await readStyleDoc('style-file-format', {
+      fetchImpl: from('https://elsewhere.test/x.md'),
+      siteUrl: SITE,
+    });
+    expect(isErrorResponse(other) && other.error).toContain(
+      'the site sent it on to another site, https://elsewhere.test'
+    );
+    expect(isErrorResponse(other) && other.status_code).toBe(502);
+
+    clearStyleDocCache();
+    const same = await readStyleDoc('style-file-format', { fetchImpl: from(`${SITE}/docs/moved.md`), siteUrl: SITE });
+    expect(same).toContain('# Style file format');
+  });
+
+  it('refuses a page larger than 2 MiB without reading all of it, and serves the older copy then', async () => {
+    let now = 0;
+    let pulled = 0;
+    // An answer that never ends: 64 KiB at a time.
+    const endless = (async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled++;
+            controller.enqueue(new Uint8Array(64 * 1024).fill(0x61));
+          },
+          // A cancel that fails is no failure of the read: the page is refused all the same.
+          cancel() {
+            throw new Error('cannot cancel');
+          },
+        }),
+        { status: 200 }
+      )) as typeof fetch;
+    const tooLarge = await readStyleDoc('style-file-format', { fetchImpl: endless, siteUrl: SITE, now: () => now });
+    expect(isErrorResponse(tooLarge) && tooLarge.error).toContain('the answer is larger than 2 MiB');
+    expect(pulled).toBeLessThan(40);
+
+    const { fetchImpl: first } = scriptedFetch([page()]);
+    const cached = await readStyleDoc('style-file-format', { fetchImpl: first, siteUrl: SITE, now: () => now });
+    now += 2 * HOUR;
+    expect(await readStyleDoc('style-file-format', { fetchImpl: endless, siteUrl: SITE, now: () => now })).toBe(cached);
+  });
+
+  it('takes an answer with no body as an empty page, which is not a Markdown page', async () => {
+    const empty = (async () => new Response(null, { status: 200 })) as typeof fetch;
+    const res = await readStyleDoc('style-file-format', { fetchImpl: empty, siteUrl: SITE });
+    expect(isErrorResponse(res) && res.error).toContain('the answer was not a Markdown page');
   });
 
   it('reports a failed download with the page URL and the docs server path', async () => {
