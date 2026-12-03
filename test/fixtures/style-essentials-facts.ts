@@ -147,6 +147,24 @@ export const ESSENTIALS_FACTS: EssentialsFact[] = [
     live: /\| `background` \| 0 \| leave out \|/,
     essentials: '| Background | `background` | 0, no `source` |',
   },
+  // POI layers and their categories
+  {
+    page: 'map-data-sources',
+    live: /A POI layer with a `metaCategoryID` draws its whole category.*?include none for POIs/,
+    essentials:
+      'A POI layer draws its whole category; the filter fields on page "map-data-sources" include none for POIs.',
+  },
+  {
+    page: 'map-data-sources',
+    live: /Roadside \(1016\) holds traffic lights, stop signs and pedestrian crossings, but also rest areas, highway exits and shelters/,
+    essentials:
+      'Roadside (1016) holds traffic lights, stop signs and pedestrian crossings, but also rest areas, highway exits and shelters.',
+  },
+  {
+    page: 'map-data-sources',
+    live: /### What each category contains/,
+    essentials: 'section "What each category contains"',
+  },
 ];
 
 /** Collapses runs of whitespace (and table padding) to single spaces. */
