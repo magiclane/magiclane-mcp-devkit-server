@@ -91,10 +91,9 @@ async function projectsNamed(name: string, deps: RequestDeps): Promise<Project[]
  * - when the list could not be read before the request, the two cannot be told apart, and the
  *   outcome is reported as not known; so it is when the list cannot be read afterwards.
  *
- * A create the portal accepted (a 2xx whose answer could not be read) made the project, so
- * when the list before the request could not be read, the project of that name is taken as the
- * new one, and is returned. Its note says that only that answer shows it is new: if the account
- * had a project of that name already, it is that one.
+ * That holds for a create the portal seems to have accepted too (a 2xx whose answer could not
+ * be read): without the list from before the request, the project of that name is not returned
+ * as the new one, since it may be one the account had already.
  */
 export async function createProject(
   params: CreateProjectParameters,
@@ -156,30 +155,29 @@ export async function createProject(
     differ.length > 0
       ? ` It shows a different ${differ.join(', ')} from what this call sent: check it with get_project.`
       : '';
-  if (wasAccepted(created)) {
-    // Without the list from before the request, only the 2xx says the project is new, and a 2xx
-    // that could not be read may not be the portal's.
-    const unchecked = isErrorResponse(before)
-      ? ` The project list could not be read before the request (${checkFailure(before)}), so this rests on ` +
-        `that answer alone: if the account already had a project named "${body.name}", this is that project, ` +
-        'and no new one was made.'
-      : '';
-    notes.unshift(
-      `The portal accepted the create request (HTTP ${created.status_code}) but its answer could not be read. ` +
-        `The project named "${body.name}" in the list is the new one, since project names are unique.` +
-        `${differNote}${unchecked}`
-    );
-    return { project: found, notes };
-  }
   if (isErrorResponse(before)) {
+    // Without the list from before the request, nothing tells a new project from one that had
+    // the name already: not a failure, and not a 2xx that could not be read, which may not be
+    // the portal's. The project is not returned as the created one.
+    const request = wasAccepted(created)
+      ? `the create request was answered with HTTP ${created.status_code}, but the answer could not be read`
+      : `the create request failed (${created.error})`;
     return {
       ...created,
       error:
-        `It is not known whether the project was created: the create request failed (${created.error}), and the ` +
+        `It is not known whether the project was created: ${request}, and the ` +
         `project list could not be read before it (${checkFailure(before)}), so the project named "${body.name}" ` +
         `that is in the list now (id ${found.id}) cannot be told from one that had the name already. Look at it ` +
         'with get_project before using it or calling create_project again.',
     };
+  }
+  if (wasAccepted(created)) {
+    notes.unshift(
+      `The portal accepted the create request (HTTP ${created.status_code}) but its answer could not be read. ` +
+        `The project named "${body.name}" in the list is the new one, since project names are unique.` +
+        `${differNote}`
+    );
+    return { project: found, notes };
   }
   notes.unshift(
     `The create request failed with "${created.error}" but a project named "${body.name}" that was not in the ` +

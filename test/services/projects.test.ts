@@ -297,21 +297,20 @@ describe('projects service', () => {
     );
     expect(other.notes[0]).not.toContain('probably not created');
 
-    // Without the list from before the request, only that answer shows the project is new, and the note says so.
+    // Without the list from before the request, a project of that name may be an older one: it is
+    // not returned as the created project, even after a 2xx.
     const broken = { status: 500, body: { code: 'internal_error', message: 'x' } };
     const { fetchImpl: f3 } = scriptedFetch([broken, broken, unread, { status: 200, body: { projects: [PROJECT] } }]);
     const unchecked = await createProject(
       { name: 'Fleet tracker' },
       { ...testDeps(), fetchImpl: f3, sleep: fakeSleep().sleep }
     );
-    if (isErrorResponse(unchecked)) throw new Error('expected the project');
-    expect(unchecked.project.id).toBe(PID);
-    expect(unchecked.notes[0]).toMatch(
-      /^The portal accepted the create request \(HTTP 201\) but its answer could not be read\. The project named "Fleet tracker" in the list is the new one, since project names are unique\. The project list could not be read before the request \(/
+    if (!isErrorResponse(unchecked)) throw new Error('expected an unknown outcome');
+    expect(unchecked.error).toMatch(
+      /^It is not known whether the project was created: the create request was answered with HTTP 201, but the answer could not be read, and the project list could not be read before it \(/
     );
-    expect(unchecked.notes[0]).toMatch(
-      /so this rests on that answer alone: if the account already had a project named "Fleet tracker", this is that project, and no new one was made\.$/
-    );
+    expect(unchecked.error).toContain(`that is in the list now (id ${PID}) cannot be told from one that had the name`);
+    expect(unchecked.error).toMatch(/Look at it with get_project before using it or calling create_project again\.$/);
   });
 
   it('after a lost answer, says in a note which settings of the adopted project differ from those sent', async () => {
