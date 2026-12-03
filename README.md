@@ -495,7 +495,7 @@ The same documentation is also offered as MCP resources, for clients that read t
 - By default a key is shown masked: `…` plus its last 4 characters.
 - `revealToken: true` (local server only) puts the full key in the result. Use it only when you ask to see the key. The HTTP server never shows the full key: see it in the developer portal.
 - `tokenPath` (local server only) writes the full key to a file instead, readable only by you where the system supports it.
-- An existing file is replaced only with `overwrite: true`. A network path, a folder or a read-only file is refused. So is a path that starts with `~/` or `~user/`, a path through a link to something that is not there (for example a drive that is not mounted), a path the system will not look at (a name too long, a loop of links, a NUL byte), and on Windows a name longer than 255 characters or one holding `< > " | ? *` or a control character. In each case the call stops before a key is read or created.
+- An existing file is replaced only with `overwrite: true`. A network path, a folder or a read-only file is refused; off Windows a network path is one under `/net`, or on macOS `/Network`, where the system mounts other computers. So is a path that starts with `~/` or `~user/`, a path through a link to something that is not there (for example a drive that is not mounted), a path the system will not look at (a name too long, a loop of links, a NUL byte), a name longer than 255 bytes (on Windows, 255 characters), and on Windows one holding `< > " | ? *` or a control character. In each case the call stops before a key is read or created.
 - A new project has no API key; create one with `create_api_key`. A project can have at most 2 active API keys; disabled keys do not count.
 
 <details>

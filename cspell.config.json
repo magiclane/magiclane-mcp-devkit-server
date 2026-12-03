@@ -52,7 +52,10 @@
     "casefold",
     "LOCALAPPDATA",
     "PROGRAMDATA",
-    "esac"
+    "esac",
+    "automount",
+    "automounter",
+    "APFS"
   ],
   "ignorePaths": ["node_modules", "dist", "coverage", "package-lock.json", "*.lock", "src/resources/**", "docs/*.yaml"]
 }

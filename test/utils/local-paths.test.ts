@@ -155,6 +155,76 @@ describe('resolveLocalPath', () => {
     expect(typeof resolveLocalPath('\\\\odd-name.json', 'darwin')).toBe('string');
   });
 
+  it('elsewhere refuses a path under a folder where the system mounts other computers, without touching it', () => {
+    const said = (path: string, root: string): string =>
+      `"${path}" is under ${root}, where this system mounts other computers, and this server does not open ` +
+      'paths there. Use a path on this computer.';
+    for (const platform of ['darwin', 'linux'] as const) {
+      for (const path of ['/net/host.example/export/k.txt', '/net', '/tmp/../net/host/k.txt', '/net//host/k.txt']) {
+        expect(refusal(resolveLocalPath(path, platform)), path).toBe(said(path, '/net'));
+        // A files folder elsewhere does not open it, and the path is not looked up to say so.
+        expect(refusal(resolveLocalPath(path, platform, '/home/u/files')), path).toBe(said(path, '/net'));
+      }
+      // A relative path that climbs out of the files folder into it.
+      expect(refusal(resolveLocalPath('../../../net/host/k.txt', platform, '/home/u/files'))).toBe(
+        said('../../../net/host/k.txt', '/net')
+      );
+      // A name that only starts the same is a folder like any other.
+      expect(typeof resolveLocalPath('/network-drives/k.txt', platform)).toBe('string');
+      expect(typeof resolveLocalPath('/netdata/k.txt', platform)).toBe('string');
+    }
+    // macOS mounts servers under /Network too, and compares names whatever their case.
+    for (const [path, root] of [
+      ['/Network/Servers/host/k.txt', '/network'],
+      ['/NET/host/k.txt', '/net'],
+      ['/network', '/network'],
+    ]) {
+      expect(refusal(resolveLocalPath(path, 'darwin')), path).toBe(said(path, root));
+    }
+    // Linux has no such folder, and its names differ by case.
+    expect(typeof resolveLocalPath('/Network/Servers/host/k.txt', 'linux')).toBe('string');
+    expect(typeof resolveLocalPath('/NET/host/k.txt', 'linux')).toBe('string');
+    // On Windows neither is a path to another machine.
+    expect(typeof resolveLocalPath('C:\\net\\host\\k.txt', 'win32')).toBe('string');
+  });
+
+  it('elsewhere a files folder under such a folder is the choice of the user, and no other one opens it', () => {
+    const said = (path: string): string =>
+      `"${path}" is under /net, where this system mounts other computers, and this server does not open ` +
+      'paths there. Use a path on this computer.';
+    // Not refused as a path to another computer: the checks that follow judge whether it stays inside.
+    for (const path of ['/net/fileserver/home/u/k.txt', 'keys/k.txt']) {
+      const result = resolveLocalPath(path, 'linux', '/net/fileserver/home/u');
+      expect(isErrorResponse(result) ? result.error : '', path).not.toContain('mounts other computers');
+    }
+    // A files folder under /Network does not open /net.
+    expect(refusal(resolveLocalPath('/net/other/k.txt', 'darwin', '/Network/Servers/a'))).toBe(
+      said('/net/other/k.txt')
+    );
+  });
+
+  it('elsewhere refuses a name longer than 255 bytes, which under a new folder would be reported as missing', () => {
+    const said = (path: string): string =>
+      `"${path}" was not used: a file or folder name in it is longer than 255 bytes, the most this system ` +
+      'allows. Use a shorter name.';
+    const long = 'k'.repeat(252) + '.key';
+    // 86 characters of 3 bytes each: 258 bytes, though only 86 characters.
+    const wide = '\u20ac'.repeat(86);
+    for (const platform of ['darwin', 'linux'] as const) {
+      for (const path of [`/tmp/new-folder/${long}`, `new-folder/${long}`, `${long}/ci.key`, `/tmp/new/${wide}`]) {
+        expect(refusal(resolveLocalPath(path, platform)), path.slice(0, 24)).toBe(said(path));
+      }
+      // 255 bytes is the longest name, and there a backslash is part of a name, not a separator.
+      expect(typeof resolveLocalPath(`/tmp/new-folder/${'k'.repeat(255)}`, platform)).toBe('string');
+      expect(typeof resolveLocalPath(`/tmp/${'\u20ac'.repeat(85)}`, platform)).toBe('string');
+      expect(refusal(resolveLocalPath(`/tmp/${'a'.repeat(200)}\\${'b'.repeat(200)}`, platform))).toContain(
+        'longer than 255 bytes'
+      );
+    }
+    // On Windows that last path is two names of 200 characters.
+    expect(typeof resolveLocalPath(`C:\\tmp\\${'a'.repeat(200)}\\${'b'.repeat(200)}`, 'win32')).toBe('string');
+  });
+
   it('on Windows refuses a name Windows cannot use, which it would report as missing', () => {
     const long = 'k'.repeat(256) + '.key';
     for (const path of [`C:\\keys\\${long}`, join(long, 'ci.key'), `C:${long}`]) {
@@ -184,8 +254,8 @@ describe('resolveLocalPath', () => {
       resolve(`C:\\keys\\${'k'.repeat(251)}.key`)
     );
     expect(resolveLocalPath('C:relative.json', 'win32', undefined)).toBe(resolve('C:relative.json'));
-    // Elsewhere these are names like any other.
-    for (const path of [join(long, 'ci.key'), 'ci<1>.key', 'what?.json']) {
+    // Elsewhere these are names like any other; a name of that length is too long there too, in bytes.
+    for (const path of ['ci<1>.key', 'what?.json']) {
       expect(resolveLocalPath(path, 'linux', undefined)).toBe(resolve(path));
     }
   });
@@ -416,9 +486,11 @@ describe('resolveWritePath', () => {
   it('refuses a name longer than the system allows and a loop of links', async (context) => {
     // Windows reports neither as such, and makes no link of this kind without an administrator.
     if (process.platform === 'win32') return context.skip();
+    // The name is refused from the text, before the system is asked.
     const long = join(dir, 'k'.repeat(300) + '.key');
     expect(refusal(await resolveWritePath(long))).toBe(
-      `${long} cannot be written: the system refuses the path (Error, ENAMETOOLONG).`
+      `"${long}" was not used: a file or folder name in it is longer than 255 bytes, the most this system ` +
+        'allows. Use a shorter name.'
     );
     await symlink(join(dir, 'loop-b'), join(dir, 'loop-a'));
     await symlink(join(dir, 'loop-a'), join(dir, 'loop-b'));

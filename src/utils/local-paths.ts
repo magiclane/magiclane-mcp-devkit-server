@@ -8,7 +8,7 @@ import { access, constants, link, lstat, mkdir, open, rename, rm, stat, writeFil
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
 import { OFFLINE_MAPS_API } from '../config/constants.js';
 import type { ErrorResponse } from '../types/index.js';
 import { isErrorResponse } from '../types/index.js';
@@ -641,6 +641,54 @@ function windowsNameProblem(input: string): string | undefined {
   return undefined;
 }
 
+/** The most bytes (UTF-8) a file or folder name may have off Windows: NAME_MAX on Linux, and what APFS allows. */
+const NAME_MAX_BYTES = 255;
+
+/**
+ * Why a system other than Windows cannot use `input` as a path, or undefined when it can: a file
+ * or folder name in it is longer than {@link NAME_MAX_BYTES} bytes. Below a folder that exists
+ * the system says so itself, but below one still to be made it reports only that the folder is
+ * missing, so {@link writeTargetAt} would take the path for a new file, and an API key would be
+ * created for a file that can never be written. Read from the text alone. There a backslash is
+ * part of a name, so only `/` separates names.
+ *
+ * @param input - The path as the tool received it
+ * @returns The end of a sentence for the model, or undefined
+ */
+function posixNameProblem(input: string): string | undefined {
+  if (!input.split('/').some((name) => Buffer.byteLength(name) > NAME_MAX_BYTES)) return undefined;
+  return (
+    `a file or folder name in it is longer than ${NAME_MAX_BYTES} bytes, the most this system allows. ` +
+    'Use a shorter name.'
+  );
+}
+
+/**
+ * The folders under which a system mounts other machines by itself when a path there is looked
+ * up: `/net/<host>/…` is the automounter's on macOS by default, and on a Linux system set up
+ * so, and macOS mounts servers under `/Network`. macOS compares names whatever their case.
+ *
+ * @param platform - The system the server runs on
+ */
+function automountRoots(platform: NodeJS.Platform): readonly string[] {
+  return platform === 'darwin' ? ['/net', '/network'] : ['/net'];
+}
+
+/**
+ * The automount folder ({@link automountRoots}) a path is in, or undefined when it is in none.
+ * Read from the path as text, with its `..` segments worked out, so that nothing is looked up:
+ * looking a path up there is what mounts the other machine.
+ *
+ * @param path - A path, absolute or relative to `from`
+ * @param from - The folder a relative path is taken from
+ * @param platform - The system the server runs on, never Windows
+ */
+function automountRoot(path: string, from: string, platform: NodeJS.Platform): string | undefined {
+  const abs = posix.resolve(from, path);
+  const compared = platform === 'darwin' ? abs.toLowerCase() : abs;
+  return automountRoots(platform).find((root) => compared === root || compared.startsWith(`${root}/`));
+}
+
 /**
  * Turns a path from a tool call into an absolute path, or refuses it.
  *
@@ -648,15 +696,19 @@ function windowsNameProblem(input: string): string | undefined {
  * is refused without being opened: opening one makes the system sign in to another machine,
  * which can hand the user's network credentials to whoever runs it. The one exception is a
  * path inside a MAGICLANE_FILES_DIR that is itself such a path: that share is the user's
- * choice. On other systems two leading slashes are an ordinary local path. A relative path is
+ * choice. On other systems two leading slashes are an ordinary local path, and what is refused
+ * there, in the same way and with the same exception, is a path under a folder where the system
+ * mounts other machines by itself ({@link automountRoots}): a key file written to `/net/<host>/…`
+ * would be written to that host. A relative path is
  * taken from the working directory, or from the MAGICLANE_FILES_DIR folder when that is set; a
  * path that leaves that folder, by its own segments or through a link, is refused.
  *
  * A path whose first folder is `~` or `~user`, or that is `~` alone, is refused on every system
  * ({@link HOME_SHORTHAND}): the model means a home folder, and the file would land in a new
  * folder named so instead. A file name that merely starts with `~` (`~backup.json`) is a name
- * like any other, and a folder that really is named `~` is reached as `./~/…`. On Windows a
- * path with a name Windows cannot use is refused too ({@link windowsNameProblem}).
+ * like any other, and a folder that really is named `~` is reached as `./~/…`. A path with a
+ * name the system cannot use is refused too ({@link windowsNameProblem} on Windows,
+ * {@link posixNameProblem} elsewhere).
  *
  * When a files folder is set, a path through a link to something that is not there is refused
  * ({@link linkToNothing}): where it leads would be decided by what appears there later, outside
@@ -697,7 +749,18 @@ export function resolveLocalPath(
     const rel = win32.relative(win32.resolve(allowed), win32.resolve(input));
     if (rel === '..' || rel.startsWith('..\\') || win32.isAbsolute(rel)) return outside();
   }
-  const badName = platform === 'win32' ? windowsNameProblem(input) : undefined;
+  if (platform !== 'win32') {
+    const root = automountRoot(input, allowed ?? process.cwd(), platform);
+    // As for a share on Windows: a files folder there is the user's choice, and whether the
+    // path stays in it is decided below.
+    if (root !== undefined && (allowed === undefined || automountRoot(allowed, allowed, platform) !== root)) {
+      return refused(
+        `"${input}" is under ${root}, where this system mounts other computers, and this server does not open ` +
+          'paths there. Use a path on this computer.'
+      );
+    }
+  }
+  const badName = platform === 'win32' ? windowsNameProblem(input) : posixNameProblem(input);
   if (badName !== undefined) return refused(`"${input}" was not used: ${badName}`);
   if (allowed === undefined) return resolve(input);
   const abs = resolve(allowed, input);
