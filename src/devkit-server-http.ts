@@ -22,7 +22,7 @@ import { logger, loggedName } from './utils/logger.js';
 import { errorKind, errorMessage } from './utils/errors.js';
 import { ConnectionLimit, FailedKeyLimit, LogThrottle } from './utils/refusals.js';
 import { summarizeArgs } from './utils/summarize-args.js';
-import { config } from './config/env.js';
+import { config, configProblem } from './config/env.js';
 import { secretProblem } from './config/secrets.js';
 import { STYLES_API, STYLE_LIMITS } from './config/constants.js';
 import { timeoutSummary } from './utils/requests.js';
@@ -1821,8 +1821,9 @@ function logStartupConfig(): void {
   logger.info(`HTTP timeout: ${timeoutSummary(config.HTTP_TIMEOUT_SECONDS)}`);
 }
 
-// Main server startup
+// Main server startup. A configuration problem stops it: the operator of a service reads its log.
 export async function main(): Promise<void> {
+  if (configProblem) throw configProblem;
   logStartupConfig();
 
   const { port, host } = resolveListenAddress();

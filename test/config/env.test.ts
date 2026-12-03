@@ -29,6 +29,16 @@ describe('config/env', () => {
   const saved = { ...process.env };
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
+  /**
+   * Loads the module as the server does, and throws the problem it found at load, if any: the
+   * module keeps a configuration problem (configProblem) rather than throwing it.
+   */
+  const loadEnv = async (): Promise<typeof import('../../src/config/env.js')> => {
+    const mod = await import('../../src/config/env.js');
+    if (mod.configProblem) throw mod.configProblem;
+    return mod;
+  };
+
   beforeEach(() => {
     vi.resetModules();
     // Start each test from the defaults; the test sets what it checks.
@@ -52,7 +62,7 @@ describe('config/env', () => {
   it('fails at load when the key is missing or empty, naming where to create one', async () => {
     // Unset: the server does not go looking for it in a .env file, a developer's own included.
     delete process.env.MAGICLANE_SECRET_KEY;
-    const unset = (await import('../../src/config/env.js').catch((err: unknown) => err)) as Error;
+    const unset = (await loadEnv().catch((err: unknown) => err)) as Error;
     // The same sentence as for an empty key, not Zod's "expected string, received undefined",
     // and no stack trace under it when it goes uncaught at startup.
     expect(unset.name).toBe('ConfigError');
@@ -60,9 +70,9 @@ describe('config/env', () => {
     expect(unset.stack).toBe(`ConfigError: ${unset.message}`);
     vi.resetModules();
     process.env.MAGICLANE_SECRET_KEY = '';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(/MAGICLANE_SECRET_KEY/);
+    await expect(loadEnv()).rejects.toThrow(/MAGICLANE_SECRET_KEY/);
     // The levels depend on the tools used: a key for the project tools needs no Studio level.
-    await expect(import('../../src/config/env.js')).rejects.toThrow(
+    await expect(loadEnv()).rejects.toThrow(
       /under CLI & Access at .*Studio for the style tools, Projects and API keys for the project tools/
     );
   });
@@ -70,29 +80,64 @@ describe('config/env', () => {
   it('lists every problem on its own line, each naming its variable', async () => {
     delete process.env.MAGICLANE_SECRET_KEY;
     process.env.HTTP_TIMEOUT_SECONDS = 'soon';
-    const err = (await import('../../src/config/env.js').catch((e: unknown) => e)) as Error;
+    const err = (await loadEnv().catch((e: unknown) => e)) as Error;
     expect(err.message.split('\n')).toEqual([
       expect.stringMatching(/^MAGICLANE_SECRET_KEY is required: /),
       'HTTP_TIMEOUT_SECONDS must be a number of seconds',
     ]);
   });
 
+  it('keeps a problem found at load instead of throwing it, and then offers no toolsets', async () => {
+    delete process.env.MAGICLANE_SECRET_KEY;
+    const mod = await import('../../src/config/env.js');
+    expect(mod.configProblem).toBeInstanceOf(mod.ConfigError);
+    expect(mod.configProblem?.message).toMatch(/^MAGICLANE_SECRET_KEY is required/);
+    expect(mod.config).toEqual({
+      MAGICLANE_SECRET_KEY: '',
+      HTTP_TIMEOUT_SECONDS: 30,
+      VERBOSE: false,
+      MAGICLANE_TOOLSETS: [],
+    });
+
+    // A key of the wrong shape is a problem found at load too.
+    expect(mod.startupConfig({ MAGICLANE_SECRET_KEY: 'abc' }).problem?.message).toMatch(/mlsk_/);
+    const fine = mod.startupConfig({ MAGICLANE_SECRET_KEY: 'mlsk_' + 'c'.repeat(43) });
+    expect(fine.problem).toBeUndefined();
+    expect(fine.config.MAGICLANE_TOOLSETS).toEqual(['styles', 'projects']);
+  });
+
+  it('throws at load an error that is not a configuration problem', async () => {
+    process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'd'.repeat(43);
+    process.env.MAGICLANE_FILES_DIR = '${HOME}';
+    vi.doMock('node:os', async (original) => ({
+      ...(await original<typeof import('node:os')>()),
+      homedir: () => {
+        throw new Error('no home folder');
+      },
+    }));
+    try {
+      await expect(import('../../src/config/env.js')).rejects.toThrow('no home folder');
+    } finally {
+      vi.doUnmock('node:os');
+    }
+  });
+
   it('fails at load when the key does not start with mlsk_', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'eyJhbGciOi.not.a.studio.key';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(/mlsk_/);
-    await expect(import('../../src/config/env.js')).rejects.toThrow(
+    await expect(loadEnv()).rejects.toThrow(/mlsk_/);
+    await expect(loadEnv()).rejects.toThrow(
       /Create one under CLI & Access at .*Projects and API keys for the project tools/
     );
     // It names no length, of the value or of a secret key.
-    await expect(import('../../src/config/env.js')).rejects.toThrow(
+    await expect(loadEnv()).rejects.toThrow(
       /^MAGICLANE_SECRET_KEY does not look like a Magic Lane secret key, which starts with "mlsk_"\. Create one/
     );
-    await expect(import('../../src/config/env.js')).rejects.not.toThrow(/\d+-character|characters|48/);
+    await expect(loadEnv()).rejects.not.toThrow(/\d+-character|characters|48/);
   });
 
   it('warns but loads when the key has the prefix and a wrong length', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_short';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config.MAGICLANE_SECRET_KEY).toBe('mlsk_short');
     expect(warnSpy).toHaveBeenCalledWith(
       '[WARN] MAGICLANE_SECRET_KEY does not look complete: it starts with "mlsk_", but is not as long as a secret key. ' +
@@ -104,7 +149,7 @@ describe('config/env', () => {
     for (const key of ['mlsk_FIRSTHALF\nSECONDHALF', ' mlsk_' + 'b'.repeat(43), 'mlsk_' + 'b'.repeat(43) + '\r\n']) {
       vi.resetModules();
       process.env.MAGICLANE_SECRET_KEY = key;
-      const failure = await import('../../src/config/env.js').then(
+      const failure = await loadEnv().then(
         () => undefined,
         (err: Error) => err.message
       );
@@ -118,7 +163,7 @@ describe('config/env', () => {
   it('does not take the base URL from the environment', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_STYLES_API_URL = 'http://127.0.0.1:9999/apib/external/v1';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config).not.toHaveProperty('MAGICLANE_STYLES_API_URL');
     expect(Object.keys(mod.config).sort()).toEqual([
       'HTTP_TIMEOUT_SECONDS',
@@ -138,13 +183,13 @@ describe('config/env', () => {
   it('rejects a non-positive timeout', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.HTTP_TIMEOUT_SECONDS = '0';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(/HTTP_TIMEOUT_SECONDS/);
+    await expect(loadEnv()).rejects.toThrow(/HTTP_TIMEOUT_SECONDS/);
   });
 
   it('enables every toolset when MAGICLANE_TOOLSETS is unset', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_TOOLSETS = '';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config.MAGICLANE_TOOLSETS).toEqual(['styles', 'projects']);
   });
 
@@ -152,7 +197,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_TOOLSETS = ',';
     // Before, this stopped the server: offline_maps read as named, without its keys.
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config.MAGICLANE_TOOLSETS).toEqual(['styles', 'projects']);
 
     // Without the secret key, the portal toolsets are left out as by default, and the key is not asked for.
@@ -169,7 +214,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     const pasted = 'mlsk_' + 'Zq7Wx2Ev9Rt4Yu1Io6Pa3Sd8Fg5Hj0Kl2Zx7Cv4Bn9M';
     process.env.MAGICLANE_TOOLSETS = pasted;
-    const err = (await import('../../src/config/env.js').catch((e: unknown) => e)) as Error;
+    const err = (await loadEnv().catch((e: unknown) => e)) as Error;
     expect(err.name).toBe('ConfigError');
     expect(err.message).toMatch(/^MAGICLANE_TOOLSETS has an unknown name of 48 characters \(not shown\)\. /);
     expect(err.message).toContain('looks like a secret key, which belongs in MAGICLANE_SECRET_KEY.');
@@ -180,27 +225,27 @@ describe('config/env', () => {
   it('reads MAGICLANE_TOOLSETS', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_TOOLSETS = 'Styles';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config.MAGICLANE_TOOLSETS).toEqual(['styles']);
   });
 
   it('fails at load on an unknown toolset, listing the valid names', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_TOOLSETS = 'styles,maps';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(/unknown toolset .*maps.*styles.*projects/s);
+    await expect(loadEnv()).rejects.toThrow(/unknown toolset .*maps.*styles.*projects/s);
   });
 
   it('adds offline_maps when the API token and its secret are set', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_OFFLINE_MAPS_API_KEY = 'key';
     process.env.MAGICLANE_OFFLINE_MAPS_SECRET = 'secret';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     expect(mod.config.MAGICLANE_TOOLSETS).toEqual(['styles', 'projects', 'offline_maps']);
   });
 
   it('reads the offline maps credentials from the environment it is given, not from the process', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
-    const { parseEnvironment } = await import('../../src/config/env.js');
+    const { parseEnvironment } = await loadEnv();
     const key = { MAGICLANE_SECRET_KEY: 'mlsk_' + 'c'.repeat(43) };
     const credentials = { MAGICLANE_OFFLINE_MAPS_API_KEY: 'key', MAGICLANE_OFFLINE_MAPS_SECRET: 'secret' };
 
@@ -227,7 +272,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_OFFLINE_MAPS_API_KEY = 'key';
     process.env.MAGICLANE_OFFLINE_MAPS_SECRET = 'secret';
     process.env.MAGICLANE_TOOLSETS = 'offline_maps';
-    const named = await import('../../src/config/env.js');
+    const named = await loadEnv();
     expect(named.config.MAGICLANE_TOOLSETS).toEqual(['offline_maps']);
     expect(named.config.MAGICLANE_SECRET_KEY).toBe('');
 
@@ -236,7 +281,7 @@ describe('config/env', () => {
       vi.resetModules();
       if (toolsets === undefined) delete process.env.MAGICLANE_TOOLSETS;
       else process.env.MAGICLANE_TOOLSETS = toolsets;
-      const byDefault = await import('../../src/config/env.js');
+      const byDefault = await loadEnv();
       expect(byDefault.config.MAGICLANE_TOOLSETS, String(toolsets)).toEqual(['offline_maps']);
     }
   });
@@ -246,7 +291,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_OFFLINE_MAPS_API_KEY = 'key';
     process.env.MAGICLANE_OFFLINE_MAPS_SECRET = 'secret';
     process.env.MAGICLANE_TOOLSETS = 'styles,offline_maps';
-    const err = (await import('../../src/config/env.js').catch((e: unknown) => e)) as Error;
+    const err = (await loadEnv().catch((e: unknown) => e)) as Error;
     expect(err.name).toBe('ConfigError');
     expect(err.message).toMatch(/^MAGICLANE_SECRET_KEY is required: /);
     expect(err.message).toContain('Only the offline maps tools work without it');
@@ -255,7 +300,7 @@ describe('config/env', () => {
   it('reports toolsets it cannot read as such, not as a missing secret key', async () => {
     delete process.env.MAGICLANE_SECRET_KEY;
     process.env.MAGICLANE_TOOLSETS = 'maps';
-    const err = (await import('../../src/config/env.js').catch((e: unknown) => e)) as Error;
+    const err = (await loadEnv().catch((e: unknown) => e)) as Error;
     expect(err.message).toMatch(/^MAGICLANE_TOOLSETS has unknown toolset "maps"/);
     expect(err.message).not.toContain('MAGICLANE_SECRET_KEY is required');
   });
@@ -264,7 +309,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_FILES_DIR = '${user_config.files_dir}';
     process.env.MAGICLANE_TOOLSETS = '${user_config.toolsets}';
-    const mod = await import('../../src/config/env.js');
+    const mod = await loadEnv();
     // Read as unset: every toolset (offline maps need their keys), and no files folder.
     expect(mod.config.MAGICLANE_TOOLSETS).toEqual(['styles', 'projects']);
     expect(process.env.MAGICLANE_FILES_DIR).toBeUndefined();
@@ -279,7 +324,7 @@ describe('config/env', () => {
 
   it('starts with what the extension passes when only the secret key is filled in', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
-    const { loadConfig } = await import('../../src/config/env.js');
+    const { loadConfig } = await loadEnv();
     const manifest = JSON.parse(readFileSync('manifest.json', 'utf-8')) as {
       server: { mcp_config: { env: Record<string, string> } };
       user_config: Record<string, { default?: unknown }>;
@@ -335,7 +380,7 @@ describe('config/env', () => {
     }));
     try {
       // Loading the module starts the configuration, as the server does.
-      const { expandSystemFolders, loadConfig } = await import('../../src/config/env.js');
+      const { expandSystemFolders, loadConfig } = await loadEnv();
       expect(loadConfig({ ...process.env }).MAGICLANE_TOOLSETS).toEqual(['styles', 'projects']);
       expect(expandSystemFolders({ MAGICLANE_FILES_DIR: 'src' })).toBeUndefined();
       // Only a name to fill in needs it.
@@ -347,7 +392,7 @@ describe('config/env', () => {
 
   it('fills in a system folder left in MAGICLANE_FILES_DIR, and never drops the folder when it is not there', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
-    const { expandSystemFolders, loadConfig } = await import('../../src/config/env.js');
+    const { expandSystemFolders, loadConfig } = await loadEnv();
     const home = mkdtempSync(join(tmpdir(), 'devkit-home-'));
     mkdirSync(join(home, 'Downloads'));
 
@@ -409,24 +454,24 @@ describe('config/env', () => {
   it('fails at load when MAGICLANE_FILES_DIR names no folder', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_FILES_DIR = join('no', 'such', 'folder');
-    await expect(import('../../src/config/env.js')).rejects.toThrow(
+    await expect(loadEnv()).rejects.toThrow(
       /MAGICLANE_FILES_DIR must name a folder that exists; ".*folder" does not exist\./
     );
     vi.resetModules();
     process.env.MAGICLANE_FILES_DIR = 'src';
-    await expect(import('../../src/config/env.js')).resolves.toBeDefined();
+    await expect(loadEnv()).resolves.toBeDefined();
   });
 
   it('fails at load when offline_maps is chosen without its credentials', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_TOOLSETS = 'offline_maps';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(/MAGICLANE_OFFLINE_MAPS_API_KEY/);
+    await expect(loadEnv()).rejects.toThrow(/MAGICLANE_OFFLINE_MAPS_API_KEY/);
   });
 
   it('fails at load when only one of the two offline maps credentials is set', async () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_OFFLINE_MAPS_API_KEY = 'key';
-    await expect(import('../../src/config/env.js')).rejects.toThrow(
+    await expect(loadEnv()).rejects.toThrow(
       /MAGICLANE_OFFLINE_MAPS_API_KEY is set but MAGICLANE_OFFLINE_MAPS_SECRET is not/
     );
   });
@@ -435,7 +480,7 @@ describe('config/env', () => {
     process.env.MAGICLANE_SECRET_KEY = 'mlsk_' + 'b'.repeat(43);
     process.env.MAGICLANE_OFFLINE_MAPS_API_KEY = 'TOKEN\nSECONDLINE';
     process.env.MAGICLANE_OFFLINE_MAPS_SECRET = 'TOPSECRET';
-    const failure = await import('../../src/config/env.js').then(
+    const failure = await loadEnv().then(
       () => undefined,
       (err: Error) => err.message
     );

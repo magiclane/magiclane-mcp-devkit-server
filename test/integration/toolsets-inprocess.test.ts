@@ -10,6 +10,7 @@ import type { Toolset } from '../../src/config/toolsets.js';
 
 // A mutable config: each test picks MAGICLANE_TOOLSETS before it builds a server.
 const env = vi.hoisted(() => ({
+  configProblem: undefined,
   config: {
     MAGICLANE_SECRET_KEY: 'mlsk_' + 't'.repeat(43),
     HTTP_TIMEOUT_SECONDS: 10,

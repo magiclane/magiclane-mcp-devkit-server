@@ -11,7 +11,13 @@ import type { AddressInfo } from 'node:net';
 // Lets a test make the stdio transport fail to start, so main() rejects.
 const stdio = vi.hoisted(() => ({ failStart: false }));
 
+// Lets a test give the servers a configuration problem, as config/env.ts keeps one it found.
+const problem = vi.hoisted(() => ({ current: undefined as Error | undefined }));
+
 vi.mock('../../src/config/env.js', () => ({
+  get configProblem() {
+    return problem.current;
+  },
   config: {
     MAGICLANE_SECRET_KEY: 'mlsk_' + 'z'.repeat(43),
     HTTP_TIMEOUT_SECONDS: 10,
@@ -193,6 +199,7 @@ describe('the commands start a server, and loading a server module does not', ()
     on.mockRestore();
     exit.mockRestore();
     stdio.failStart = false;
+    problem.current = undefined;
     for (const [name, value] of Object.entries(savedAddress)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -211,6 +218,25 @@ describe('the commands start a server, and loading a server module does not', ()
     const { error } = await load('../../src/bin/devkit-server.js');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
     expect(error).toHaveBeenCalledWith('Fatal error in main(): Error: stdin is closed');
+  });
+
+  it('a stdio server whose configuration has a problem starts without its tools and reports it', async () => {
+    problem.current = new Error('MAGICLANE_SECRET_KEY is required');
+    const { info, error } = await load('../../src/bin/devkit-server.js');
+    await vi.waitFor(() => expect(logged(info, /started on stdio, reporting a configuration problem$/)).toBe(true));
+    expect(logged(error, /configuration has a problem:\nMAGICLANE_SECRET_KEY is required$/)).toBe(true);
+    expect([...handlers.keys()].sort()).toEqual(['SIGINT', 'SIGTERM']);
+    expect(exit).not.toHaveBeenCalled();
+    handlers.get('SIGINT')!();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+
+  it('an HTTP server whose configuration has a problem logs it and exits with 1', async () => {
+    problem.current = new Error('MAGICLANE_SECRET_KEY is required');
+    const { error } = await load('../../src/bin/devkit-server-http.js');
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
+    expect(error).toHaveBeenCalledWith('Fatal error in main(): Error: MAGICLANE_SECRET_KEY is required');
+    expect(handlers.size).toBe(0);
   });
 
   it('the HTTP command starts the server listening', async () => {

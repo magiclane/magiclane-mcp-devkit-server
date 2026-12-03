@@ -40,6 +40,7 @@ vi.mock('../../src/config/constants.js', async (importOriginal) => {
 });
 
 vi.mock('../../src/config/env.js', () => ({
+  configProblem: undefined,
   config: {
     MAGICLANE_SECRET_KEY: 'mlsk_rw_' + 'y'.repeat(40),
     HTTP_TIMEOUT_SECONDS: 10,

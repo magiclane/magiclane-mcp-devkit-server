@@ -7,7 +7,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { logger } from './utils/logger.js';
 import { errorMessage } from './utils/errors.js';
-import { config } from './config/env.js';
+import { config, configProblem } from './config/env.js';
+import { startConfigProblemServer } from './config-problem-server.js';
 import { STYLES_API } from './config/constants.js';
 import { timeoutSummary } from './utils/requests.js';
 import { buildServerInstructions } from './config/instructions.js';
@@ -104,9 +105,15 @@ function logConfiguration(): void {
 }
 
 /**
- * Main server startup function.
+ * Main server startup function. When the configuration has a problem, a server without the
+ * tools starts in its place and reports it (`config-problem-server.ts`): an MCP client does not
+ * always show what a server that exits writes to stderr.
  */
 export async function main(): Promise<void> {
+  if (configProblem) {
+    await startConfigProblemServer(configProblem.message);
+    return;
+  }
   logConfiguration();
   const devkitServer = new DevKitServer();
 

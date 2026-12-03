@@ -67,7 +67,7 @@ Build the image once with `docker build -t magiclane-mcp-devkit .`. Each `-e NAM
 }
 ```
 
-Without a mount, the file tools read and write inside the container: a relative path is refused for a save, because the container's working folder, `/app`, belongs to root, and a file saved elsewhere (under `/tmp` or `/home/node`) is gone when the container is removed. To work on files of your project, mount the folder that holds them (`"-v", "/path/to/project/styles:/work"`, a folder that exists) and use paths under `/work`. Mount that folder, not the whole project: the server then reads and writes nothing else of it. If you set `MAGICLANE_FILES_DIR` with Docker, name the folder inside the container (`/work`), not a path on your computer: the container does not have that path, and the server stops when the folder it names is not there.
+Without a mount, the file tools read and write inside the container: a relative path is refused for a save, because the container's working folder, `/app`, belongs to root, and a file saved elsewhere (under `/tmp` or `/home/node`) is gone when the container is removed. To work on files of your project, mount the folder that holds them (`"-v", "/path/to/project/styles:/work"`, a folder that exists) and use paths under `/work`. Mount that folder, not the whole project: the server then reads and writes nothing else of it. If you set `MAGICLANE_FILES_DIR` with Docker, name the folder inside the container (`/work`), not a path on your computer: the container does not have that path, and when the folder it names is not there, the server offers only `configuration_status`, which says so.
 
 ### Option D: HTTP server
 
@@ -126,7 +126,7 @@ An entry with every variable set:
 }
 ```
 
-`MAGICLANE_FILES_DIR` names a `magiclane` folder of the workspace here, not the workspace itself, so the file tools (style files, key files, offline maps) cannot replace the project's own files. Create the folder first: the server does not start when it is missing. Keep it out of version control if you save API keys there.
+`MAGICLANE_FILES_DIR` names a `magiclane` folder of the workspace here, not the workspace itself, so the file tools (style files, key files, offline maps) cannot replace the project's own files. Create the folder first: when it is missing, the server offers no tools and says so. Keep it out of version control if you save API keys there.
 
 ### Choosing the tools
 
@@ -195,7 +195,7 @@ The agent needs a `Studio: Read & write` key for `create_style`, `update_style` 
 
 ## Troubleshooting
 
-- **The server shows an error under Customize → MCPs** - open the Output panel (`Ctrl+Shift+U`, on macOS `Cmd+Shift+U`) and choose **MCP Logs**; the server names the problem when it stops at startup: a `MAGICLANE_SECRET_KEY` that is missing or does not start with `mlsk_`, a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder.
+- **The server shows an error under Customize → MCPs** - open the Output panel (`Ctrl+Shift+U`, on macOS `Cmd+Shift+U`) and choose **MCP Logs**; when a setting has a problem, the server starts with only the `configuration_status` tool, and the log and that tool name the problem: a `MAGICLANE_SECRET_KEY` that is missing or does not start with `mlsk_`, a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder.
 - **No offline maps tools** - set both `MAGICLANE_OFFLINE_MAPS_API_KEY` and `MAGICLANE_OFFLINE_MAPS_SECRET`; with Docker, also name each as `"-e", "NAME"` in `args`. Over HTTP, `download_offline_map` is never offered.
 - **A `${env:NAME}` value is empty** - the variable must be set in the environment Grok Build was started in; restart Grok Build after setting it.
 - **`key_invalid` / `key_expired`** - the secret key is unknown, revoked or expired. Do not keep retrying: the portal counts requests with a bad key and, past its limit, answers them with `too_many_failed_attempts` for a while. A valid key is never refused by that limit, so the fix is the key.

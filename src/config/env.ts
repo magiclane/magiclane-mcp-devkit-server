@@ -264,10 +264,42 @@ export function loadConfig(env: NodeJS.ProcessEnv, home?: string): Config {
   return parseEnvironment(env);
 }
 
+/** What a server whose configuration has a problem starts with: no tools, nothing to send. */
+const NOTHING_CONFIGURED: Config = {
+  MAGICLANE_SECRET_KEY: '',
+  HTTP_TIMEOUT_SECONDS: 30,
+  VERBOSE: false,
+  MAGICLANE_TOOLSETS: [],
+};
+
 /**
- * Validated environment configuration. Parsed at module load so the server fails at
- * startup, with a message that says where to create the key, rather than on the
- * first tool call.
+ * The configuration the server starts with, or the problem that keeps it from offering its
+ * tools. A ConfigError is kept, not thrown: the module is loaded with the server, so a throw
+ * here would end the process before it could answer anything, and a client that does not show
+ * the server's stderr (Claude Desktop running an extension) would only say that it could not
+ * start. The stdio server then starts without its tools and reports the problem
+ * (`config-problem-server.ts`); the HTTP server stops with it. Any other error is thrown.
+ *
+ * @param env - The environment to read; changed in place, as {@link loadConfig} does
+ * @returns The configuration, and the problem when there is one
+ */
+export function startupConfig(env: NodeJS.ProcessEnv): { config: Config; problem?: ConfigError } {
+  try {
+    const loaded = loadConfig(env);
+    if (loaded.MAGICLANE_SECRET_KEY !== '') validateSecretKeyFormat(loaded.MAGICLANE_SECRET_KEY);
+    return { config: loaded };
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    return { config: NOTHING_CONFIGURED, problem: error };
+  }
+}
+
+const startup = startupConfig(process.env);
+
+/**
+ * Validated environment configuration. Parsed at module load so a problem is known at
+ * startup, with a message that says where to create the key, rather than on the first tool
+ * call. When there is a problem ({@link configProblem}), it offers no toolsets.
  *
  * Read from the process environment only. The server never loads a `.env` file itself: an
  * MCP client starts it in a folder of its own choosing, often the user's project, whose
@@ -276,11 +308,11 @@ export function loadConfig(env: NodeJS.ProcessEnv, home?: string): Config {
  * that carry the secret key). The npm scripts read this project's `.env` with Node's
  * `--env-file-if-exists`, and so does the test setup.
  *
- * @throws {ConfigError} If a variable is missing or wrong, with one line per problem
  */
-export const config = loadConfig(process.env);
+export const config: Config = startup.config;
 
-if (config.MAGICLANE_SECRET_KEY !== '') validateSecretKeyFormat(config.MAGICLANE_SECRET_KEY);
+/** Why the server cannot offer its tools, with one line per problem; undefined when it can. */
+export const configProblem: ConfigError | undefined = startup.problem;
 
 /** The validated configuration: what {@link parseEnvironment} returns. */
 export interface Config {

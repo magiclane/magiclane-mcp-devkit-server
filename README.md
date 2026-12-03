@@ -143,7 +143,7 @@ For complete HTTP server documentation including endpoints, access keys, limits 
 | `HTTP_TIMEOUT_SECONDS`           | no                      | `30`    | Timeout for one outgoing request, in seconds; at most 50 is used.                 |
 | `VERBOSE`                        | no                      | `false` | Print info and debug logs to stderr.                                              |
 
-Keys are read from the environment only, never from a tool call. When an MCP client starts the server, set the variables in the client's configuration: the server never reads a `.env` file. For local development, copy `.env.example` to `.env`; the npm scripts and the tests read it. A key that does not look like a Magic Lane key, or has a space or a line break in it, stops the server at startup.
+Keys are read from the environment only, never from a tool call. When an MCP client starts the server, set the variables in the client's configuration: the server never reads a `.env` file. For local development, copy `.env.example` to `.env`; the npm scripts and the tests read it. A key that does not look like a Magic Lane key, or has a space or a line break in it, is a configuration problem: the stdio server then starts with only `configuration_status`, which names it, and the HTTP server stops at startup (see [Server Won't Start](#server-wont-start)).
 
 A relative path in a tool call is taken from `MAGICLANE_FILES_DIR`, which the Claude Desktop extension sets to your Documents folder unless you choose another. Without it, a relative path is taken from the folder the client started the server in, so name the whole path.
 
@@ -752,7 +752,7 @@ case "$MAGICLANE_SECRET_KEY" in mlsk_*) echo "set, a secret key" ;; "") echo "no
 npm run build
 ```
 
-The server also stops at startup, with a message that names the problem, when:
+When a setting has a problem, the stdio server starts without its tools: it offers only `configuration_status`, and its instructions, that tool and its stderr give a message that names the problem. Claude then tells you what to fix, even in a client that does not show the server's log (Claude Desktop running the extension). The HTTP server stops at startup with that message. A setting has a problem when:
 
 - `MAGICLANE_SECRET_KEY` does not start with `mlsk_`, or is missing while `MAGICLANE_TOOLSETS` names `styles` or `projects`, or while the offline maps token and secret are not set either
 - `MAGICLANE_TOOLSETS` has a name it does not know. The message quotes a name of up to 24 letters, digits, `_`, `.` or `-`, and toolset names joined by something other than a comma (such as `styles;projects`). Any other name, a secret key pasted there by mistake among them, is given only by its length

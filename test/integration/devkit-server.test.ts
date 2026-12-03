@@ -309,3 +309,38 @@ describe('MCP DevKit server over stdio against a fake Styles API', () => {
     expect(api.requests.some((q) => q.path.includes('basic-1'))).toBe(false);
   });
 });
+
+describe('MCP DevKit server over stdio with a configuration problem', () => {
+  let client: Client;
+
+  beforeAll(async () => {
+    // No secret key and no offline maps credentials: nothing could be offered, which is a
+    // configuration problem. The variables are removed, whatever the developer's .env sets.
+    const env = { ...(process.env as Record<string, string>) };
+    for (const name of ['MAGICLANE_SECRET_KEY', 'MAGICLANE_OFFLINE_MAPS_API_KEY', 'MAGICLANE_OFFLINE_MAPS_SECRET']) {
+      delete env[name];
+    }
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ['--import', 'tsx', 'src/bin/devkit-server.ts'],
+      env: { ...env, MAGICLANE_TOOLSETS: 'all', VERBOSE: 'false' },
+      stderr: 'pipe',
+    });
+    client = new Client({ name: 'devkit-test', version: '0.0.0' });
+    // The server answers initialize instead of exiting before it.
+    await client.connect(transport);
+  }, 40000);
+
+  afterAll(async () => {
+    await client?.close();
+  });
+
+  it('offers only configuration_status, which says what is missing', async () => {
+    expect(client.getInstructions()).toContain('MAGICLANE_SECRET_KEY is required');
+    const tools = await client.listTools();
+    expect(tools.tools.map((t) => t.name)).toEqual(['configuration_status']);
+    const r = await client.callTool({ name: 'configuration_status', arguments: {} });
+    expect(r.isError).toBe(true);
+    expect((r.content as any)[0].text).toMatch(/configuration has a problem:\n\nMAGICLANE_SECRET_KEY is required/);
+  });
+});

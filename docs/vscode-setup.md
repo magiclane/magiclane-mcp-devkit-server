@@ -94,7 +94,7 @@ Build the image once with `docker build -t magiclane-mcp-devkit .`. Each `-e NAM
 }
 ```
 
-Without a mount, the file tools read and write inside the container: a relative path is refused for a save, because the container's working folder, `/app`, belongs to root, and a file saved elsewhere (under `/tmp` or `/home/node`) is gone when the container is removed. To work on files of your workspace, mount the folder that holds them (`"-v", "${workspaceFolder}/styles:/work"`, a folder that exists) and use paths under `/work`. Mount that folder, not the whole workspace: the server then reads and writes nothing else of it. If you set `MAGICLANE_FILES_DIR` with Docker, name the folder inside the container (`/work`), not a path on your computer: the container does not have that path, and the server stops when the folder it names is not there.
+Without a mount, the file tools read and write inside the container: a relative path is refused for a save, because the container's working folder, `/app`, belongs to root, and a file saved elsewhere (under `/tmp` or `/home/node`) is gone when the container is removed. To work on files of your workspace, mount the folder that holds them (`"-v", "${workspaceFolder}/styles:/work"`, a folder that exists) and use paths under `/work`. Mount that folder, not the whole workspace: the server then reads and writes nothing else of it. If you set `MAGICLANE_FILES_DIR` with Docker, name the folder inside the container (`/work`), not a path on your computer: the container does not have that path, and when the folder it names is not there, the server offers only `configuration_status`, which says so.
 
 ### Option D: HTTP server
 
@@ -181,7 +181,7 @@ An entry with every variable set, one input per key:
 }
 ```
 
-`MAGICLANE_FILES_DIR` names a `magiclane` folder of the workspace here, not the workspace itself, so the file tools (style files, key files, offline maps) cannot replace the project's own files. Create the folder first: the server does not start when it is missing. Keep it out of version control if you save API keys there.
+`MAGICLANE_FILES_DIR` names a `magiclane` folder of the workspace here, not the workspace itself, so the file tools (style files, key files, offline maps) cannot replace the project's own files. Create the folder first: when it is missing, the server offers no tools and says so. Keep it out of version control if you save API keys there.
 
 ### Choosing the tools
 
@@ -232,7 +232,7 @@ The write tools need the right levels on the secret key: with a `Studio: Read` k
 
 ## Troubleshooting
 
-- **The server does not start** - "MCP: List Servers" → the server → "Show Output"; the server names the problem when it stops at startup: a `MAGICLANE_SECRET_KEY` that is missing or does not start with `mlsk_`, a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder.
+- **The server offers only `configuration_status`** - a setting has a problem; that tool and "MCP: List Servers" → the server → "Show Output" name it: a `MAGICLANE_SECRET_KEY` that is missing or does not start with `mlsk_`, a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder.
 - **No offline maps tools** - set both `MAGICLANE_OFFLINE_MAPS_API_KEY` and `MAGICLANE_OFFLINE_MAPS_SECRET`; with Docker, also name each as `"-e", "NAME"` in `args`. Over HTTP, `download_offline_map` is never offered.
 - **`key_invalid` / `key_expired`** - the secret key is unknown, revoked or expired. Do not keep retrying: the portal counts requests with a bad key and, past its limit, answers them with `too_many_failed_attempts` for a while. A valid key is never refused by that limit, so the fix is the key.
 - **`insufficient_scope`** - the secret key lacks the level the tool needs; the message names it. Add it to the key in the portal.

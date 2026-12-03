@@ -27,7 +27,7 @@ The extension (`.mcpb`) is one file for Windows, macOS and Linux. It needs no co
 | Offline maps API secret | Optional: that application's secret.                                                                                    |
 | Folder for files        | The one folder the file tools may read and write in. Your Documents folder unless you choose another; clear it for any. |
 
-The settings set the [environment variables](#environment-variables) of the server: `MAGICLANE_SECRET_KEY`, `MAGICLANE_TOOLSETS`, `MAGICLANE_OFFLINE_MAPS_API_KEY`, `MAGICLANE_OFFLINE_MAPS_SECRET` and `MAGICLANE_FILES_DIR`. A relative path in a prompt (`styles/night.style`) lands in the **Folder for files**, and a path outside it is refused. The server creates the Documents folder when it is missing; a folder you choose must exist, or the server does not start. To change a setting later, open the extension under **Settings → Extensions**. To update, install the `.mcpb` of the new release the same way.
+The settings set the [environment variables](#environment-variables) of the server: `MAGICLANE_SECRET_KEY`, `MAGICLANE_TOOLSETS`, `MAGICLANE_OFFLINE_MAPS_API_KEY`, `MAGICLANE_OFFLINE_MAPS_SECRET` and `MAGICLANE_FILES_DIR`. A relative path in a prompt (`styles/night.style`) lands in the **Folder for files**, and a path outside it is refused. The server creates the Documents folder when it is missing; a folder you choose must exist, or the server offers no tools and says so. To change a setting later, open the extension in Claude Desktop's settings, then turn it off and on. To update, double-click the `.mcpb` of the new release.
 
 ## Building locally (optional)
 
@@ -104,7 +104,7 @@ The image needs no Node.js on your computer: it runs the server on Node 22, as t
 
 - **Variables:** a variable reaches the container only when `args` names it. For each optional variable below, add `"-e", "NAME"` before the image name, besides setting it in `env`.
 - **Files:** the container sees no file of your computer. Without a mounted folder, a save to a relative path is refused, because the container's working folder, `/app`, belongs to root, and a file saved elsewhere in the container (under `/tmp` or `/home/node`) is gone when the container is removed, which `--rm` does when it stops. For the tools that read or save a file, mount a folder before the image name, for example `"-v", "/path/on/your/computer:/data"`, and give paths under `/data`. On Linux, uid 1000 must be able to write to that folder.
-- **`MAGICLANE_FILES_DIR`:** with Docker, name the folder inside the container (`/data`), not a path on your computer. The container does not have that path, and the server stops when the folder it names is not there.
+- **`MAGICLANE_FILES_DIR`:** with Docker, name the folder inside the container (`/data`), not a path on your computer. The container does not have that path, and when the folder it names is not there, the server offers only `configuration_status`, which says so.
 
 ### Environment variables
 
@@ -144,7 +144,7 @@ An entry with every variable set:
 }
 ```
 
-`MAGICLANE_FILES_DIR` names the one folder the file tools (style files, key files, offline maps) may read and write in; a relative path in a tool call is taken from it. Write it as an absolute path, on Windows with forward slashes or doubled backslashes (`C:/Users/<you>/Documents/magiclane`). Create the folder first: the server does not start when it is missing.
+`MAGICLANE_FILES_DIR` names the one folder the file tools (style files, key files, offline maps) may read and write in; a relative path in a tool call is taken from it. Write it as an absolute path, on Windows with forward slashes or doubled backslashes (`C:/Users/<you>/Documents/magiclane`). Create the folder first: when it is missing, the server offers no tools and says so.
 
 ### Choosing the tools
 
@@ -206,8 +206,10 @@ The paths in these prompts are relative: the server takes them from the `MAGICLA
 
 ## Troubleshooting
 
-- **Server does not start, log says MAGICLANE_SECRET_KEY** - the key is missing or does not start with `mlsk_`. Create one under **CLI & Access** in the portal, with the levels for the tools you use.
-- **Server does not start, log names another variable** - a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder. The message says which.
+- **Claude says the server is running without its tools, or offers only `configuration_status`** - a setting has a problem, and the message names it. Ask Claude what is wrong, or call `configuration_status`.
+  - **It names MAGICLANE_SECRET_KEY** - the key is missing or does not start with `mlsk_`. Create one under **CLI & Access** in the portal, with the levels for the tools you use. If the extension's settings already show a key, paste it again and turn the extension off and on: a key that shows there is not always one the extension receives.
+  - **It names another variable** - a toolset name `MAGICLANE_TOOLSETS` does not know, only one of the two offline maps variables set, or a `MAGICLANE_FILES_DIR` that names no folder. The message says which.
+- **Server does not start** - check that Node.js is 22.12 or newer (configuration file only: the extension uses Claude Desktop's own). Versions up to 1.0.0 stopped at startup on a setting problem instead, and Claude Desktop showed only that the server could not start.
 - **No offline maps tools** - set both `MAGICLANE_OFFLINE_MAPS_API_KEY` and `MAGICLANE_OFFLINE_MAPS_SECRET`; with Docker, also name each as `"-e", "NAME"` in `args`.
 - **`key_invalid`** - the key is unknown or revoked; an expired key answers **`key_expired`**. Do not keep retrying: the portal counts requests with a bad key and, past its limit, answers them with `too_many_failed_attempts` for a while. A valid key is never refused by that limit, so the fix is the key.
 - **`insufficient_scope`** - the secret key lacks the level the tool needs; the message names it (for example `Studio: Read & write` or `API keys: Read & write`). Add it to the key in the portal.
