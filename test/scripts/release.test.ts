@@ -118,6 +118,22 @@ describe('npm run release', () => {
     expect(workflow).toContain('gh release upload');
   });
 
+  it('attaches the .mcpb for a published release and for the push of its tag, which waits for the release', () => {
+    const workflow = read('.github/workflows/build-mcpb.yml');
+    expect(workflow).toMatch(/push:\n\s+branches: \[main\]\n(?:\s+#.*\n)*\s+tags: \['v\*'\]/);
+    expect(workflow).toMatch(/release:\n\s+types: \[published\]/);
+    // The tag comes from either event, and only a tag makes the attach job run.
+    expect(workflow).toContain('tag="${GITHUB_REF#refs/tags/}"');
+    expect(workflow).toContain("if: needs.build.outputs.tag != ''");
+    expect(workflow).toContain('gh release view "$TAG_NAME"');
+    // The file is attached once: an upload never replaces one, which a second pack (other bytes) would.
+    expect(workflow).toContain('grep -qxF "$FILE"');
+    expect(workflow).toContain('gh release upload "$TAG_NAME" "$FILE" ||');
+    expect(workflow).not.toMatch(/gh release upload [^\n]*--clobber/);
+    // A tag's run is never cancelled by a later one, so both triggers reach the attach job.
+    expect(workflow).toContain("!startsWith(github.ref, 'refs/tags/')");
+  });
+
   it('builds the Docker image on Node 22, like the package, pinned by digest', () => {
     expect(read('Dockerfile')).toMatch(/^ARG NODE_IMAGE=node:22\.\d+\.\d+-slim@sha256:[0-9a-f]{64}$/m);
   });
