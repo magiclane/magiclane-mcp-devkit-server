@@ -97,7 +97,7 @@ npx -y -p @magiclane/mcp-devkit-server magiclane-devkit-mcp
 
 ### Installation
 
-In Claude Desktop, as an extension: download `magiclane-mcp-devkit-<version>.mcpb` from the [latest release](https://github.com/magiclane/magiclane-mcp-devkit-server/releases/latest), drag it into **Settings → Extensions** and fill in the keys it asks for. The [Claude Desktop Setup Guide](https://github.com/magiclane/magiclane-mcp-devkit-server/blob/HEAD/docs/claude-desktop-setup.md#the-extension) describes its settings.
+In Claude Desktop, as an extension: download `magiclane-mcp-devkit-<version>.mcpb` from the [latest release](https://github.com/magiclane/magiclane-mcp-devkit-server/releases/latest), double-click it, click **Install** and fill in the keys it asks for. On a Team or Enterprise plan, your organization's Owners decide whether extensions can be installed: if the install is refused, ask an Owner. The [Claude Desktop Setup Guide](https://github.com/magiclane/magiclane-mcp-devkit-server/blob/HEAD/docs/claude-desktop-setup.md#the-extension) describes its settings.
 
 From npm:
 

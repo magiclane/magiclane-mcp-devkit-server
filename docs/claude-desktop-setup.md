@@ -16,8 +16,10 @@ There are two ways: install the [extension](#the-extension), which asks for the 
 The extension (`.mcpb`) is one file for Windows, macOS and Linux. It needs no configuration file, and no Node.js of your own: Claude Desktop runs extensions with its built-in Node.js.
 
 1. Download `magiclane-mcp-devkit-<version>.mcpb` from the [latest release](https://github.com/magiclane/magiclane-mcp-devkit-server/releases/latest).
-2. In Claude Desktop, open **Settings → Extensions** and drag the file into the window, or open the file with Claude Desktop. Click **Install**.
+2. **Double-click the file.** Claude Desktop opens it and shows the extension: click **Install**.
 3. Fill in the settings Claude Desktop asks for, then enable the extension.
+
+If double-clicking does not open Claude Desktop, install the file from the app's extension settings instead; where they are depends on your version of the app (see [Anthropic's guide](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)). On a Team or Enterprise plan, your organization's Owners decide whether extensions can be installed and which ones: if the install is refused, ask an Owner.
 
 | Setting                 | Fill in                                                                                                                 |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
