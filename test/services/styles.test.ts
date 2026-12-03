@@ -601,10 +601,22 @@ describe('createStyle ambiguous outcomes', () => {
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'GET']);
   });
 
-  it('copes with a list response without a styles array', async () => {
-    const { fetchImpl } = scriptedFetch([{ status: 200, body: {} }]);
-    const res = await listStyles({ limit: 5 }, { ...testDeps(), fetchImpl });
-    expect(!isErrorResponse(res) && res.total).toBe(0);
+  it('reports a list answer without a styles array as an error, not as no styles', async () => {
+    const { fetchImpl } = scriptedFetch([
+      { status: 200, body: {} },
+      { status: 200, body: { styles: null } },
+      { status: 200, body: { styles: [] } },
+    ]);
+    for (let i = 0; i < 2; i++) {
+      const res = await listStyles({ limit: 5 }, { ...testDeps(), fetchImpl });
+      expect(isErrorResponse(res) && res.error).toBe(
+        'Could not list styles: The style list answer holds no list of styles'
+      );
+      expect(isErrorResponse(res) && res.code).toBe('non_json');
+    }
+    // An empty list is an account with no styles.
+    const none = await listStyles({ limit: 5 }, { ...testDeps(), fetchImpl });
+    expect(!isErrorResponse(none) && none.total).toBe(0);
   });
 
   it('reports PUT and get failures with context', async () => {

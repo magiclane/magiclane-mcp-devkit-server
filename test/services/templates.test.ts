@@ -43,10 +43,13 @@ describe('listTemplates', () => {
 });
 
 describe('listTemplates with sparse data', () => {
-  it('copes with a missing groups array and a group without variations', async () => {
+  it('reports a missing groups array as an error, and copes with a group without variations', async () => {
     const { fetchImpl: f1 } = scriptedFetch([{ status: 200, body: {} }]);
     const r1 = await listTemplates({ ...testDeps(), fetchImpl: f1 });
-    expect(!isErrorResponse(r1) && r1.groups).toBe(0);
+    expect(isErrorResponse(r1) && r1.error).toBe(
+      'Could not list templates: The template list answer holds no list of templates'
+    );
+    expect(isErrorResponse(r1) && r1.code).toBe('non_json');
     const { fetchImpl: f2 } = scriptedFetch([{ status: 200, body: { groups: [{ id: 'g', name: 'G' }] } }]);
     const r2 = await listTemplates({ ...testDeps(), fetchImpl: f2 });
     expect(!isErrorResponse(r2) && r2.templates).toEqual([]);

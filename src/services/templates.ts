@@ -6,7 +6,7 @@
 import { STYLES_API } from '../config/constants.js';
 import type { ErrorResponse, TemplateList } from '../types/index.js';
 import { isErrorResponse } from '../types/index.js';
-import { portalJson, wrapError } from '../utils/requests.js';
+import { createErrorResponse, portalJson, wrapError } from '../utils/requests.js';
 import type { RequestDeps } from '../utils/requests.js';
 
 /** One template variation, flattened so the model can pick a `templateId` directly. */
@@ -33,7 +33,14 @@ export async function listTemplates(deps: RequestDeps = {}): Promise<TemplateLis
   const res = await portalJson<TemplateList>({ method: 'GET', path: STYLES_API.ROUTES.TEMPLATES }, deps);
   if (isErrorResponse(res)) return wrapError('Could not list templates', res);
 
-  const groups = Array.isArray(res.groups) ? res.groups : [];
+  // An answer without the groups is not a portal with no templates.
+  if (!Array.isArray(res.groups)) {
+    return wrapError(
+      'Could not list templates',
+      createErrorResponse('The template list answer holds no list of templates', 502, { code: 'non_json' })
+    );
+  }
+  const groups = res.groups;
   const templates: TemplateRow[] = [];
   for (const g of groups) {
     for (const v of g.variations ?? []) {

@@ -47,8 +47,9 @@ const NOT_VISIBLE_NOTE =
 export async function listProjects(deps: RequestDeps = {}): Promise<ProjectListView | ErrorResponse> {
   const res = await portalJson<ProjectList>({ method: 'GET', path: PORTAL_API.ROUTES.PROJECTS }, deps);
   if (isErrorResponse(res)) return wrapError('Could not list projects', res);
-  const projects = Array.isArray(res.projects) ? res.projects : [];
-  return { total: projects.length, projects, note: NOT_VISIBLE_NOTE };
+  // An answer without the list is not an account with no projects.
+  if (!Array.isArray(res.projects)) return wrapError('Could not list projects', noProjectList());
+  return { total: res.projects.length, projects: res.projects, note: NOT_VISIBLE_NOTE };
 }
 
 /** Reads one project (GET /projects/{id}). */
@@ -56,6 +57,11 @@ export async function getProject(projectId: string, deps: RequestDeps = {}): Pro
   const res = await portalJson<Project>({ method: 'GET', path: PORTAL_API.ROUTES.PROJECT(projectId) }, deps);
   if (isErrorResponse(res)) return wrapError('Could not read the project', res);
   return res;
+}
+
+/** The error of a project list answer that holds no list: an answer that is not the portal's. */
+function noProjectList(): ErrorResponse {
+  return createErrorResponse('The project list answer holds no list of projects', 502, { code: 'non_json' });
 }
 
 /**
@@ -67,9 +73,7 @@ async function projectsNamed(name: string, deps: RequestDeps): Promise<Project[]
   if (isErrorResponse(list)) return list;
   // An answer without the list is not "no project has the name": taken so, a project that had
   // the name already would look new after a lost create.
-  if (!Array.isArray(list.projects)) {
-    return createErrorResponse('The project list answer holds no list of projects', 502, { code: 'non_json' });
-  }
+  if (!Array.isArray(list.projects)) return noProjectList();
   return list.projects.filter((p) => p.name === name);
 }
 

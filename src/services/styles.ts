@@ -121,8 +121,11 @@ export async function listStyles(
     deps
   );
   if (isErrorResponse(res)) return wrapError('Could not list styles', res);
+  // An answer without the list is not an account with no styles: said so, the user would be
+  // told they have none.
+  if (!Array.isArray(res.styles)) return wrapError('Could not list styles', noStyleList());
 
-  let styles = Array.isArray(res.styles) ? res.styles : [];
+  let styles = res.styles;
   if (params.nameContains) {
     const needle = params.nameContains.toLowerCase();
     styles = styles.filter((s) => s.name.toLowerCase().includes(needle));
@@ -481,6 +484,11 @@ function asSet(value: unknown): unknown {
   return Array.isArray(value) ? [...new Set(value.map(String))].sort() : value;
 }
 
+/** The error of a style list answer that holds no list: an answer that is not the portal's. */
+function noStyleList(): ErrorResponse {
+  return createErrorResponse('The style list answer holds no list of styles', 502, { code: 'non_json' });
+}
+
 /**
  * The styles with exactly this name, newest first, or the error of a list that cannot be read:
  * "none has the name" and "the list did not answer" are different findings.
@@ -490,9 +498,7 @@ async function stylesNamed(name: string, deps: RequestDeps): Promise<StyleSummar
   if (isErrorResponse(list)) return list;
   // An answer without the list is not "no style has the name": taken so, every style would
   // look new after a lost create, and an older one could be taken for it.
-  if (!Array.isArray(list.styles)) {
-    return createErrorResponse('The style list answer holds no list of styles', 502, { code: 'non_json' });
-  }
+  if (!Array.isArray(list.styles)) return noStyleList();
   const trimmed = name.trim();
   return list.styles.filter((s) => s.name === trimmed);
 }

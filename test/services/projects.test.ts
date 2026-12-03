@@ -30,8 +30,12 @@ describe('projects service', () => {
     const r = await listProjects({ ...testDeps(), fetchImpl });
     expect(calls[0].url).toMatch(/\/projects$/);
     expect(!isErrorResponse(r) && r.total).toBe(1);
-    const empty = await listProjects({ ...testDeps(), fetchImpl });
-    expect(!isErrorResponse(empty) && empty.projects).toEqual([]);
+    // An answer without the list is an error, not an account with no projects.
+    const noList = await listProjects({ ...testDeps(), fetchImpl });
+    expect(isErrorResponse(noList) && noList.error).toBe(
+      'Could not list projects: The project list answer holds no list of projects'
+    );
+    expect(isErrorResponse(noList) && noList.code).toBe('non_json');
   });
 
   it('gets one project and wraps a 404', async () => {
