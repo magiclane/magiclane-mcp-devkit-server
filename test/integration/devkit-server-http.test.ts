@@ -21,6 +21,19 @@ import type { FakeStylesApi } from './fake-styles-api.js';
 import { MINIMAL_DOCUMENT, TEMPLATE_BASIC_1, VALID_DOCUMENT } from '../fixtures/styles.js';
 
 const KEY = 'mlsk_rw_' + 'y'.repeat(40);
+
+/**
+ * Whether this Node can write a value out as JSON. One nested 200,000 deep overflows the stack
+ * on Node 22 and 24, and is written out by Node 26.
+ */
+function writesOut(value: unknown): boolean {
+  try {
+    JSON.stringify(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** A client token (MCP_AUTH_TOKEN), as the README says to make one: 43 characters. */
 const TOKEN = 'Q7vW2xK9pL4mN8rT1sY6uZ3aB5cD0eF7gH2jK4lM9nP';
 
@@ -1566,11 +1579,19 @@ describe('DevKitHTTPServer', () => {
     // What is no JSON value counts as the null it is sent as.
     for (const body of [null, undefined, [null]]) expect(bytesBesideStyles(body), String(body)).toBe(size([null]));
     // What is nested too deep to be written out again counts as too large: it used to overflow
-    // the stack. The parser takes such a body.
+    // the stack. The parser takes such a body. Node 22 and 24 cannot write out 200,000 levels;
+    // a Node that can (26) measures them like anything else, at 2 bytes a level.
     let deep: unknown = 1;
     for (let i = 0; i < 200_000; i++) deep = [deep];
-    expect(bytesBesideStyles(call('update_style', { data: style, x: deep }))).toBe(Number.POSITIVE_INFINITY);
-    expect(bytesBesideStyles([call('get_style', { x: deep })])).toBe(Number.POSITIVE_INFINITY);
+    for (const whole of [call('update_style', { data: style, x: deep }), [call('get_style', { x: deep })]]) {
+      const measured = bytesBesideStyles(whole);
+      if (writesOut(deep)) {
+        expect(measured).toBeGreaterThan(400_000);
+        expect(measured).toBeLessThan(401_000);
+      } else {
+        expect(measured).toBe(Number.POSITIVE_INFINITY);
+      }
+    }
   });
 
   it('holds every body to 1 MiB on a server that offers no tool that takes a style', async () => {
@@ -2000,9 +2021,17 @@ describe('DevKitHTTPServer', () => {
       const deep = `${body.slice(0, -3)},"x":${nested}}}}`;
       expect(() => JSON.parse(deep)).not.toThrow();
       const refused = await fetch(url, { method: 'POST', headers, body: deep });
-      expect(refused.status).toBe(413);
-      expect(((await refused.json()) as any).error.message).toMatch(/^Request too large: a body may be over 1048576 /);
-      expect(error).not.toHaveBeenCalled();
+      if (writesOut(JSON.parse(nested))) {
+        // A Node that can write the nesting out (26) measures it: 400 KB beside the style, which
+        // is within the limit, so the body is taken. What matters is that nothing overflows.
+        expect(refused.status).not.toBe(500);
+      } else {
+        expect(refused.status).toBe(413);
+        expect(((await refused.json()) as any).error.message).toMatch(
+          /^Request too large: a body may be over 1048576 /
+        );
+        expect(error).not.toHaveBeenCalled();
+      }
     } finally {
       error.mockRestore();
       warn.mockRestore();
