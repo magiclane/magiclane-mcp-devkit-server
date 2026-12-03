@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "magiclane-mcp-devkit",
   "display_name": "Magic Lane MCP DevKit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Developer-kit MCP server for Magic Lane: read, create and save the Magic Lane Studio styles of your own account, validate style JSON offline, manage developer portal projects and their API keys, and browse and download offline maps.",
   "long_description": "The Magic Lane MCP DevKit Server connects AI agents to the Magic Lane developer portal through a personal secret key. The first module covers Magic Lane Studio styles: list the account's styles and the shared templates, read a style's full JSON, download the JSON or the .style file the SDK loads, create a style from a template or from JSON, save new content with optimistic concurrency, edit name/description/tags/purposes, and validate a style document offline against the published engine style schema. The second module covers developer portal projects and their API keys: list, read, create and update projects, and list, read, create and rename API keys, which stay masked unless you ask to see them. The third module covers the Offline Maps API: list the map versions an SDK capability can read, browse a version's catalog of basemap, country and state maps, and download a map file, resumable and checksum-verified; it needs an application's API token and its secret. The toolsets setting limits the server to the modules you use.",
   "icon": "./docs/images/magiclane-icon.png",

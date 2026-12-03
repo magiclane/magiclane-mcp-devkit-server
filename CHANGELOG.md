@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-03
+
+### Changed
+
+- When a setting is wrong (a missing or malformed key, an unknown toolset, a missing folder), the stdio server now starts and the assistant says what to fix. It used to stop, and Claude Desktop showed only that it could not start
+- `create_project` reports an unclear outcome instead of returning a project that may be an older one of the same name
+
+### Fixed
+
+- `list_styles`, `list_projects` and `list_templates` no longer show a malformed answer as an empty list
+- A file name that is too long, or a path on another computer (`/net`, and `/Network` on macOS), is refused on macOS and Linux before anything is created
+- The style reference stays quick to read while the documentation site is down
+- The API key messages say that a project's limit of 2 keys counts only active keys, so disabling a key frees a place
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
@@ -17,4 +31,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - stdio and Streamable HTTP transports. The HTTP server takes a client token (`MCP_AUTH_TOKEN`) so clients never hold the secret key, and without one answers only requests from your own computer
 - A Claude Desktop extension (`.mcpb`), attached to each GitHub release: it asks for the keys, the toolsets and a folder for files, your Documents folder unless you choose another
 
+[1.1.0]: https://github.com/magiclane/magiclane-mcp-devkit-server/releases/tag/v1.1.0
 [1.0.0]: https://github.com/magiclane/magiclane-mcp-devkit-server/releases/tag/v1.0.0
