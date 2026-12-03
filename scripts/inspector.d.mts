@@ -16,6 +16,7 @@ export function envFileLine(name: string, value: string): string;
 export function writePrivateEnvFile(entries: [string, string][], dir?: string): { path: string; remove: () => void };
 export const HTTP_SERVER_NAME: string;
 export const DEFAULT_HTTP_URL: string;
+export function defaultHttpUrl(env: Record<string, string | undefined>): string;
 export function httpAccessKey(
   env: Record<string, string | undefined>,
   url: string

@@ -15,8 +15,12 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** npm spec of the Inspector the scripts run through npx. Bump here only. */
-export const INSPECTOR = '@modelcontextprotocol/inspector@^2.13.0';
+/**
+ * npm spec of the Inspector the scripts run through npx: one exact version, the one the scripts
+ * were tried with, so every system runs the same. A range would not do that: `cmd` on Windows
+ * drops a `^`, and elsewhere npx takes a cached 2.x or the newest. Bump here only.
+ */
+export const INSPECTOR = '@modelcontextprotocol/inspector@2.13.0';
 
 /** What Inspector v2 needs; above the project's own minimum (package.json "engines", 22.12). */
 const MIN_NODE = [22, 19, 0];
@@ -261,8 +265,25 @@ export function writePrivateEnvFile(entries, dir = tmpdir()) {
 /** The name of the HTTP server in the Inspector session config (`--server`). */
 export const HTTP_SERVER_NAME = 'magiclane-devkit';
 
-/** The address of the HTTP server when MCP_HTTP_URL is not set: the server's own default. */
+/** The address of the HTTP server when nothing sets another: the server's own default. */
 export const DEFAULT_HTTP_URL = 'http://127.0.0.1:3000/mcp';
+
+/**
+ * The address of the HTTP server when MCP_HTTP_URL is not set: where a server started with the
+ * same settings listens (MCP_HOST, and MCP_PORT or MCP_HTTP_PORT, as `resolveListenAddress`
+ * reads them), so a server on another port or host is found. A server that listens on every
+ * address (0.0.0.0 or ::) is reached on this computer; an IPv6 address is put in brackets.
+ *
+ * @param env - The settings, from the shell and .env
+ * @returns The full /mcp address
+ */
+export function defaultHttpUrl(env) {
+  const listens = env.MCP_HOST || '127.0.0.1';
+  const everywhere = { '0.0.0.0': '127.0.0.1', '::': '::1' };
+  const host = everywhere[listens] ?? listens;
+  const port = env.MCP_PORT || env.MCP_HTTP_PORT || '3000';
+  return `http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`;
+}
 
 /** The host names, as a URL gives them, that name this computer: the secret key may go to these only. */
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];

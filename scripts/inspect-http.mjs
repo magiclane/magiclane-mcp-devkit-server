@@ -18,11 +18,12 @@
  *   node scripts/inspect-http.mjs --cli --method tools/list
  *
  * Optional env overrides:
- *   MCP_HTTP_URL   full MCP endpoint URL (default http://127.0.0.1:3000/mcp)
+ *   MCP_HTTP_URL   full MCP endpoint URL (default: where a server with the same MCP_HOST and
+ *                  MCP_PORT listens, http://127.0.0.1:3000/mcp when neither is set)
  */
 import 'dotenv/config';
 import {
-  DEFAULT_HTTP_URL,
+  defaultHttpUrl,
   HTTP_SERVER_NAME,
   httpAccessKey,
   requireNode,
@@ -34,8 +35,8 @@ import {
 const TAG = 'inspect:http';
 requireNode(TAG);
 
-// An empty MCP_HTTP_URL reads as unset.
-const url = process.env.MCP_HTTP_URL || DEFAULT_HTTP_URL;
+// An empty MCP_HTTP_URL reads as unset: the address is then the one the server's own settings give.
+const url = process.env.MCP_HTTP_URL || defaultHttpUrl(process.env);
 const access = httpAccessKey(process.env, url);
 if (access.problem) {
   console.error(`[${TAG}] ${access.problem}`);

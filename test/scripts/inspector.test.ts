@@ -28,6 +28,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_HTTP_URL,
   HTTP_SERVER_NAME,
+  INSPECTOR,
+  defaultHttpUrl,
   credentialsProblem,
   endInspector,
   envFileLine,
@@ -88,6 +90,42 @@ describe('envFileLine', () => {
       'K cannot be written to an env file. Set it in .env or fix its value.'
     );
     expect(() => envFileLine('K', "'`\\n")).toThrow('cannot be written');
+  });
+});
+
+describe('the Inspector the launchers run', () => {
+  it('is one exact version, so every system runs the same one', () => {
+    // A range is read differently by cmd on Windows (which drops a ^) and by npx's cache elsewhere.
+    expect(INSPECTOR).toMatch(/^@modelcontextprotocol\/inspector@\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('defaultHttpUrl', () => {
+  it("is the server's own default when nothing is set", () => {
+    expect(defaultHttpUrl({})).toBe(DEFAULT_HTTP_URL);
+    expect(defaultHttpUrl({ MCP_HOST: '', MCP_PORT: '' })).toBe(DEFAULT_HTTP_URL);
+  });
+
+  it('follows MCP_HOST and MCP_PORT, as the server reads them', () => {
+    expect(defaultHttpUrl({ MCP_PORT: '4000' })).toBe('http://127.0.0.1:4000/mcp');
+    expect(defaultHttpUrl({ MCP_HTTP_PORT: '4100' })).toBe('http://127.0.0.1:4100/mcp');
+    // MCP_PORT wins over MCP_HTTP_PORT, as in resolveListenAddress.
+    expect(defaultHttpUrl({ MCP_PORT: '4000', MCP_HTTP_PORT: '4100' })).toBe('http://127.0.0.1:4000/mcp');
+    expect(defaultHttpUrl({ MCP_HOST: 'localhost', MCP_PORT: '8080' })).toBe('http://localhost:8080/mcp');
+    expect(defaultHttpUrl({ MCP_HOST: '10.0.0.5' })).toBe('http://10.0.0.5:3000/mcp');
+  });
+
+  it('reaches a server that listens on every address on this computer, and brackets an IPv6 address', () => {
+    expect(defaultHttpUrl({ MCP_HOST: '0.0.0.0', MCP_PORT: '4000' })).toBe('http://127.0.0.1:4000/mcp');
+    expect(defaultHttpUrl({ MCP_HOST: '::' })).toBe('http://[::1]:3000/mcp');
+    expect(defaultHttpUrl({ MCP_HOST: '::1' })).toBe('http://[::1]:3000/mcp');
+    // The secret key goes to these, as to the default address.
+    for (const env of [{ MCP_HOST: '0.0.0.0' }, { MCP_HOST: '::' }, { MCP_HOST: 'localhost' }]) {
+      expect(httpAccessKey({ MAGICLANE_SECRET_KEY: 'mlsk_secret' }, defaultHttpUrl(env))).toEqual({
+        source: 'MAGICLANE_SECRET_KEY',
+        key: 'mlsk_secret',
+      });
+    }
   });
 });
 
