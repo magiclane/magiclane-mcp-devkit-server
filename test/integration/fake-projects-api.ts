@@ -25,7 +25,7 @@ export interface FakeProjectsApi {
   keys: Map<string, (ApiKey & { token: string; projectId: string })[]>;
   /** Projects the plan allows (409 project_limit_reached beyond). */
   projectLimit: number;
-  /** Keys a project may hold, active or disabled (409 api_key_limit_reached beyond). */
+  /** Active keys a project may hold; disabled ones do not count (409 api_key_limit_reached beyond). */
   keyLimit: number;
   /** Whether the account has offline maps (403 offline_maps_not_allowed otherwise). */
   offlineMaps: boolean;
@@ -235,7 +235,7 @@ export async function startFakeProjectsApi(): Promise<FakeProjectsApi> {
       err(res, 409, 'name_taken', 'A key with this name already exists in the project.', { field: 'name' });
       return;
     }
-    if (list.length >= api.keyLimit) {
+    if (list.filter((k) => k.active).length >= api.keyLimit) {
       err(res, 409, 'api_key_limit_reached', 'Too many keys in this project.');
       return;
     }

@@ -53,7 +53,8 @@ export const PROJECT_LIMITS = {
 export const API_KEY_LIMITS = {
   NAME: { MIN: 6, MAX: 64 },
   /**
-   * The most API keys a project can have. The portal answers a create beyond it with
+   * The most active API keys a project can have; disabled keys do not count, so disabling one in
+   * the developer portal frees a place. The portal answers a create beyond it with
    * `api_key_not_created`, as it does when its key service fails, so the number is only said in
    * messages and descriptions: no create is refused here for it.
    */

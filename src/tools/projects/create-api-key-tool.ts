@@ -57,8 +57,9 @@ export class CreateApiKeyTool extends BaseTool<
           'call before the key is created. '
         : 'The full key is never shown by this server over HTTP; the user can see it in the developer portal. ') +
       `The key can be read again later with get_api_key. A project can have at most ${API_KEY_LIMITS.MAX_PER_PROJECT} ` +
-      'API keys: with that many there the create fails (check with list_api_keys first), and a place is freed only ' +
-      'in the developer portal. Not idempotent. Requires "API keys: Read & write".';
+      'active API keys; disabled keys do not count. With that many active the create fails (check with ' +
+      'list_api_keys first), and a place is freed by disabling a key in the developer portal. Not idempotent. ' +
+      'Requires "API keys: Read & write".';
   }
 
   async run(rawInput: unknown, _extra?: ToolExtra): Promise<CallToolResult> {

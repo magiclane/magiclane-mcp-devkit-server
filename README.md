@@ -496,7 +496,7 @@ The same documentation is also offered as MCP resources, for clients that read t
 - `revealToken: true` (local server only) puts the full key in the result. Use it only when you ask to see the key. The HTTP server never shows the full key: see it in the developer portal.
 - `tokenPath` (local server only) writes the full key to a file instead, readable only by you where the system supports it.
 - An existing file is replaced only with `overwrite: true`. A network path, a folder or a read-only file is refused. So is a path that starts with `~/` or `~user/`, a path through a link to something that is not there (for example a drive that is not mounted), a path the system will not look at (a name too long, a loop of links, a NUL byte), and on Windows a name longer than 255 characters or one holding `< > " | ? *` or a control character. In each case the call stops before a key is read or created.
-- A new project has no API key; create one with `create_api_key`. A project can have at most 2 API keys.
+- A new project has no API key; create one with `create_api_key`. A project can have at most 2 active API keys; disabled keys do not count.
 
 <details>
 <summary><strong>Project and API key tools: parameters and example prompts (8 tools, click to expand)</strong></summary>
@@ -598,7 +598,7 @@ Example prompts:
 Creates an API key in a project.
 
 - The new key can be read again later with `get_api_key`.
-- A project can have at most 2 API keys. With two there, the create is refused with `api_key_not_created`: free a place in the developer portal first, or put the new key in another project.
+- A project can have at most 2 active API keys; disabled keys do not count. With two active, the create is refused with `api_key_not_created`: disable a key in the developer portal first, or put the new key in another project.
 - After a timeout the tool does not retry. It looks the key up by name before reporting a failure.
 
 | Parameter     | Type               | Required | Default        | Description                                                      |
@@ -795,7 +795,7 @@ Every tool error is JSON with `error` (a sentence that says what went wrong), `s
 - **Conflict (409, `conflict`)**: The style was saved since you read it. Read it again and retry with the new `version`.
 - **Too many requests (429, `rate_limited`)**: Rate limit exceeded. Wait the time given in `retry_after_seconds`.
 - **Bad request (400, `validation` / `invalid_parameter`)**: Invalid parameters. Check your input format.
-- **`api_key_not_created`**: The key service refused the create or failed. The usual reason is that the project already has 2 API keys, the most a project can have: list them with `list_api_keys`, and free a place in the developer portal or use another project. With fewer keys the key service failed: try again later.
+- **`api_key_not_created`**: The key service refused the create or failed. The usual reason is that the project already has 2 active API keys, the most a project can have (disabled keys do not count): list them with `list_api_keys`, and disable a key in the developer portal or use another project. With fewer active keys the key service failed: try again later.
 - **Offline maps (`config` / `key_invalid`)**: The API token or its secret is missing or was rejected. Check `MAGICLANE_OFFLINE_MAPS_API_KEY` and `MAGICLANE_OFFLINE_MAPS_SECRET`.
 - **Offline maps (`integrity` / `cancelled`)**: A downloaded map did not match its catalog checksum and was deleted, or the download was cancelled and its `.part` file was kept for resuming.
 - **`network` / `timeout`**: The service could not be reached or did not answer in time. A read can be tried again later. A create or a save may have been carried out all the same: the tool then looks for the item or reads the style back, and its answer says what it found. Follow that answer, and after a create list the items (`list_styles`, `list_projects`, `list_api_keys`) before creating again.

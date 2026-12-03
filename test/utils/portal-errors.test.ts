@@ -211,12 +211,17 @@ describe('External API v1 codes (projects, API keys, account)', () => {
       [409, 'project_limit_reached', { max: 3 }, /no more projects \(max 3\)/],
       [409, 'project_limit_reached', undefined, /no more projects\. /],
       [409, 'name_taken', { field: 'name' }, /already used/],
-      [409, 'api_key_limit_reached', undefined, /disabled in the developer portal/],
+      [
+        409,
+        'api_key_limit_reached',
+        undefined,
+        /^This project already has 2 active API keys.*Disabled keys do not count/,
+      ],
       [
         502,
         'api_key_not_created',
         undefined,
-        /^The API key was not created: the key service refused.*at most 2 API keys.*list_api_keys.*again later/,
+        /^The API key was not created: the key service refused.*at most 2 active API keys, and disabled keys do not count.*list_api_keys.*again later/,
       ],
     ];
     for (const [status, code, details, re] of cases) expect(d(status, code, details).error).toMatch(re);

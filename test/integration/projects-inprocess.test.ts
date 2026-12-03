@@ -265,10 +265,21 @@ describe('projects and API keys tools against a fake External API', () => {
 
     it('reports the key limit and the key service being down', async () => {
       const limit = api.keyLimit;
-      api.keyLimit = api.keys.get(projectId)!.length;
-      expect(text(await call(client, 'create_api_key', { projectId, name: 'Over limit' })).code).toBe(
-        'api_key_limit_reached'
-      );
+      const keys = api.keys.get(projectId)!;
+      api.keyLimit = keys.filter((k) => k.active).length;
+      const over = text(await call(client, 'create_api_key', { projectId, name: 'Over limit' }));
+      expect(over.code).toBe('api_key_limit_reached');
+      expect(over.error).toContain('Disabled keys do not count');
+      // A key disabled in the developer portal frees its place.
+      const disabled = keys.find((k) => k.active)!;
+      disabled.active = false;
+      try {
+        expect(text(await call(client, 'create_api_key', { projectId, name: 'In the freed place' })).key.name).toBe(
+          'In the freed place'
+        );
+      } finally {
+        disabled.active = true;
+      }
       api.keyLimit = limit;
       api.keyServiceDown = true;
       const down = text(await call(client, 'create_api_key', { projectId, name: 'Service down' }));

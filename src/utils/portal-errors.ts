@@ -118,18 +118,20 @@ export function describePortalError(
       return {
         ...base,
         error:
-          'This project has too many API keys (active or disabled). A key must be disabled in the developer portal ' +
-          'first; this API cannot disable or delete keys.',
+          `This project already has ${API_KEY_LIMITS.MAX_PER_PROJECT} active API keys, the most it can have. ` +
+          'Disabled keys do not count: tell the user to disable a key in the developer portal to free a place ' +
+          '(this API cannot disable or delete keys), or put the new key in another project.',
       };
     case 'api_key_not_created':
       return {
         ...base,
         error:
           'The API key was not created: the key service refused the request or failed. A project can have at ' +
-          `most ${API_KEY_LIMITS.MAX_PER_PROJECT} API keys: if list_api_keys shows that many for this project, ` +
-          'that is why, and trying again will not help. Tell the user: a place is freed in the developer portal ' +
-          '(this API cannot disable or delete keys), or the key goes in another project. With fewer keys the ' +
-          'key service failed: try create_api_key again later.',
+          `most ${API_KEY_LIMITS.MAX_PER_PROJECT} active API keys, and disabled keys do not count: if ` +
+          'list_api_keys shows that many active keys for this project, that is why, and trying again will not ' +
+          'help. Tell the user: disabling a key in the developer portal frees a place (this API cannot disable ' +
+          'or delete keys), or the key goes in another project. With fewer active keys the key service failed: ' +
+          'try create_api_key again later.',
       };
     case 'invalid_request':
       return {
